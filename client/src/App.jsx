@@ -5,6 +5,7 @@ import RegisterCompletePage from './pages/RegisterCompletePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import AdminRegistrationsPage from './pages/AdminRegistrationsPage.jsx';
+import AdminStaffPage from './pages/AdminStaffPage.jsx';
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
         path="/admin/registrations"
         element={<ProtectedRoute role="ADMIN"><AdminRegistrationsPage /></ProtectedRoute>}
       />
+      <Route path="/admin/staff" element={<ProtectedRoute role="ADMIN"><AdminStaffPage /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   );

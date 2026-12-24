@@ -101,3 +101,23 @@ export async function enableMfa({ userId, secretEnc, step, challengeId, recovery
     throw err;
   }
 }
+
+// Switches MFA off for ONE user found with `where`, and in the same transaction: deletes the recovery codes
+// and pending challenges, revokes every session and records who did it. Returns the user id, or null if
+// no user matched. The caller decides who may be matched (that is the permission check).
+export function resetMfa({ where, resetById, source }) {
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findFirst({ where, select: { id: true } });
+    if (!user) return null;
+
+    await tx.user.update({
+      where: { id: user.id },
+      data: { mfaSecretEnc: null, mfaEnabledAt: null, mfaLastStep: null },
+    });
+    await tx.recoveryCode.deleteMany({ where: { userId: user.id } });
+    await tx.mfaChallenge.deleteMany({ where: { userId: user.id } });
+    await tx.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.mfaReset.create({ data: { userId: user.id, resetById, source } });
+    return user.id;
+  });
+}

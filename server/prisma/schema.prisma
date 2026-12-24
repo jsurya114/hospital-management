@@ -60,6 +60,8 @@ model User {
   loginAttempts LoginAttempt[]
   mfaChallenges MfaChallenge[]
   recoveryCodes RecoveryCode[]
+  mfaResets     MfaReset[]     @relation("ResetUser")
+  mfaResetsDone MfaReset[]     @relation("ResetBy")
 
   @@index([hospitalId])
   @@index([hospitalId, status]) // admin approval list: pending users of one hospital
@@ -167,6 +169,20 @@ model RecoveryCode {
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Who reset whose MFA, and when. Rows are kept. resetById is empty when the command-line script did it.
+model MfaReset {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  resetById String?  @db.Uuid
+  source    String // 'ADMIN_UI' or 'CLI'
+  createdAt DateTime @default(now())
+
+  user    User  @relation("ResetUser", fields: [userId], references: [id], onDelete: Cascade)
+  resetBy User? @relation("ResetBy", fields: [resetById], references: [id], onDelete: SetNull)
 
   @@index([userId])
 }

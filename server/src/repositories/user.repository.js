@@ -36,3 +36,13 @@ export async function reviewPendingUser({ userId, hospitalId, reviewerId, status
   });
   return result.count === 1;
 }
+
+// Approved staff of ONE hospital, never admins. Used by the admin "staff" page.
+export async function findStaffByHospital(hospitalId) {
+  const users = await prisma.user.findMany({
+    where: { hospitalId, status: 'APPROVED', role: { not: 'ADMIN' } },
+    select: { id: true, name: true, email: true, role: true, mfaEnabledAt: true, department: { select: { name: true } } },
+    orderBy: { name: 'asc' },
+  });
+  return users.map(({ mfaEnabledAt, department, ...u }) => ({ ...u, department: department?.name ?? null, mfaEnabled: Boolean(mfaEnabledAt) }));
+}
