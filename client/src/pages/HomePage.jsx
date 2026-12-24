@@ -26,6 +26,7 @@ export default function HomePage() {
     <Layout title="Home">
       <p>Name: <strong>{user.name}</strong></p>
       <p>Role: <strong>{user.role}</strong></p>
+      {user.department && <p>Department: <strong>{user.department}</strong></p>}
       {user.role === 'ADMIN' && <p><Link to="/admin/registrations">Review registrations</Link></p>}
       <ErrorMessage error={error} />
       <button onClick={handleLogout} disabled={busy}>{busy ? 'Logging out...' : 'Log out'}</button>

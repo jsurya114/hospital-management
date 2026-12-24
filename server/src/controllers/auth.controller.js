@@ -30,8 +30,8 @@ export async function login(req, res, next) {
     const loggedIn = await loginUser({ ...req.body, ...meta });
     // Step 9 (MFA) will go between these two lines: no tokens until MFA passes.
     const { accessToken, refreshToken } = await startSession(loggedIn, meta);
-    const { id, name, email, role } = loggedIn; // hospitalId stays out of the response body
-    const user = { id, name, email, role };
+    const { id, name, email, role, department } = loggedIn; // hospitalId stays out of the response body
+    const user = { id, name, email, role, department };
 
     setRefreshCookie(res, refreshToken);
     res.json({ accessToken, user });
@@ -71,6 +71,6 @@ export async function logout(req, res, next) {
 }
 
 export function me(req, res) {
-  const { id, name, email, role, hospitalId } = req.user;
-  res.json({ user: { id, name, email, role, hospitalId } });
+  const { id, name, email, role, hospitalId, department } = req.user;
+  res.json({ user: { id, name, email, role, hospitalId, department: department?.name ?? null } });
 }

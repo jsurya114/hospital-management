@@ -21,7 +21,12 @@ export function findSessionByTokenHash(tokenHash) {
       id: true,
       expiresAt: true,
       revokedAt: true,
-      user: { select: { id: true, hospitalId: true, name: true, email: true, role: true, status: true } },
+      user: {
+        select: {
+          id: true, hospitalId: true, name: true, email: true, role: true, status: true,
+          department: { select: { name: true } },
+        },
+      },
     },
   });
 }
@@ -66,7 +71,12 @@ export function findSessionWithUser(sessionId) {
       userId: true,
       revokedAt: true,
       expiresAt: true,
-      user: { select: { id: true, hospitalId: true, name: true, email: true, role: true, status: true } },
+      user: {
+        select: {
+          id: true, hospitalId: true, name: true, email: true, role: true, status: true,
+          department: { select: { name: true } },
+        },
+      },
     },
   });
 }

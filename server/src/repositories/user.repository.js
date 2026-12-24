@@ -3,7 +3,10 @@ import { prisma } from '../config/prisma.js';
 export function findUserByEmail(email) {
   return prisma.user.findUnique({
     where: { email },
-    select: { id: true, hospitalId: true, name: true, email: true, role: true, status: true, passwordHash: true },
+    select: {
+      id: true, hospitalId: true, name: true, email: true, role: true, status: true, passwordHash: true,
+      department: { select: { name: true } },
+    },
   });
 }
 

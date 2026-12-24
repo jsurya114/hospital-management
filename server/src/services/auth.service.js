@@ -109,5 +109,12 @@ export async function loginUser({ email, password, ipAddress, userAgent }) {
   }
 
   await finish(user, true);
-  return { id: user.id, hospitalId: user.hospitalId, name: user.name, email: user.email, role: user.role };
+  return {
+    id: user.id,
+    hospitalId: user.hospitalId,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    department: user.department?.name ?? null,
+  };
 }

@@ -66,11 +66,11 @@ export async function refreshSession(oldRefreshToken, { ipAddress }) {
   });
   if (!rotated) throw INVALID_SESSION(); // lost a race with another refresh using the same token
 
-  const { id, name, email, role } = session.user;
+  const { id, name, email, role, department } = session.user;
   return {
     accessToken: makeAccessToken(session.user, session.id),
     refreshToken: newRefreshToken,
-    user: { id, name, email, role },
+    user: { id, name, email, role, department: department?.name ?? null },
   };
 }
 
