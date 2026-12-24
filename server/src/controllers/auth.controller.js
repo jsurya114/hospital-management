@@ -18,9 +18,11 @@ export async function register(req, res, next) {
 export async function login(req, res, next) {
   try {
     const meta = { ipAddress: req.ip, userAgent: req.get('user-agent') };
-    const user = await loginUser({ ...req.body, ...meta });
+    const loggedIn = await loginUser({ ...req.body, ...meta });
     // Step 9 (MFA) will go between these two lines: no tokens until MFA passes.
-    const { accessToken, refreshToken } = await startSession(user, meta);
+    const { accessToken, refreshToken } = await startSession(loggedIn, meta);
+    const { id, name, email, role } = loggedIn; // hospitalId stays out of the response body
+    const user = { id, name, email, role };
 
     setRefreshCookie(res, refreshToken);
     res.json({ accessToken, user });

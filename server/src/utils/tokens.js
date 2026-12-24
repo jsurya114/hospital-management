@@ -10,6 +10,9 @@ export const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // The access token carries only what the middleware needs. sid links it to a Session so it can be revoked.
 export function signAccessToken({ userId, role, hospitalId, sessionId }) {
+  if (!userId || !role || !hospitalId || !sessionId) {
+    throw new Error('signAccessToken: userId, role, hospitalId and sessionId are required');
+  }
   return jwt.sign({ role, hospitalId, sid: sessionId }, env.JWT_ACCESS_SECRET, {
     algorithm: 'HS256',
     subject: userId,
@@ -21,11 +24,15 @@ export function signAccessToken({ userId, role, hospitalId, sessionId }) {
 
 // Throws if the token is expired, tampered with, or signed with another algorithm.
 export function verifyAccessToken(token) {
-  return jwt.verify(token, env.JWT_ACCESS_SECRET, {
+  const claims = jwt.verify(token, env.JWT_ACCESS_SECRET, {
     algorithms: ['HS256'],
     issuer: ISSUER,
     audience: AUDIENCE,
   });
+  if (!claims.sub || !claims.role || !claims.hospitalId || !claims.sid) {
+    throw new Error('Access token is missing required claims');
+  }
+  return claims;
 }
 
 // Random 256-bit value. Only its hash is stored in the database.
