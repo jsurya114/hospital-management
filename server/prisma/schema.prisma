@@ -55,7 +55,8 @@ model User {
 model Session {
   id               String    @id @default(uuid()) @db.Uuid
   userId           String    @db.Uuid
-  refreshTokenHash String    @unique // SHA-256 of the refresh token, never the token
+  refreshTokenHash String    @unique // SHA-256 of the current refresh token, never the token
+  previousRefreshTokenHash String? // hash of the token before the last rotation; seeing it again means reuse
   expiresAt        DateTime
   revokedAt        DateTime?
   lastUsedAt       DateTime?
@@ -67,6 +68,7 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([previousRefreshTokenHash])
 }
 
 model LoginAttempt {

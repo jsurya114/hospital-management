@@ -1,4 +1,7 @@
+import crypto from 'node:crypto';
 import { registerStaff, loginUser } from '../services/auth.service.js';
+import { startSession, refreshSession } from '../services/session.service.js';
+import { REFRESH_COOKIE, setRefreshCookie, clearRefreshCookie, setCsrfCookie } from '../config/cookies.js';
 
 export async function register(req, res, next) {
   try {
@@ -14,14 +17,34 @@ export async function register(req, res, next) {
 
 export async function login(req, res, next) {
   try {
-    const user = await loginUser({
-      ...req.body,
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
-    });
-    // Step 6 will add tokens here. For now we only confirm the credentials.
-    res.json({ message: 'Credentials accepted', user });
+    const meta = { ipAddress: req.ip, userAgent: req.get('user-agent') };
+    const user = await loginUser({ ...req.body, ...meta });
+    // Step 9 (MFA) will go between these two lines: no tokens until MFA passes.
+    const { accessToken, refreshToken } = await startSession(user, meta);
+
+    setRefreshCookie(res, refreshToken);
+    res.json({ accessToken, user });
   } catch (err) {
+    next(err);
+  }
+}
+
+// The client calls this once on page load to get a CSRF token for the cookie-based routes.
+export function csrfToken(_req, res) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  setCsrfCookie(res, token);
+  res.json({ csrfToken: token });
+}
+
+export async function refresh(req, res, next) {
+  try {
+    const { accessToken, refreshToken, user } = await refreshSession(req.cookies?.[REFRESH_COOKIE], {
+      ipAddress: req.ip,
+    });
+    setRefreshCookie(res, refreshToken);
+    res.json({ accessToken, user });
+  } catch (err) {
+    if (err.code === 'INVALID_SESSION') clearRefreshCookie(res);
     next(err);
   }
 }

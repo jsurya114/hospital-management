@@ -1,0 +1,75 @@
+import { AppError } from '../utils/AppError.js';
+import {
+  signAccessToken,
+  generateRefreshToken,
+  hashToken,
+  REFRESH_TOKEN_TTL_MS,
+} from '../utils/tokens.js';
+import {
+  createSession,
+  findSessionByTokenHash,
+  rotateSessionToken,
+  revokeSession,
+} from '../repositories/session.repository.js';
+
+const INVALID_SESSION = () => new AppError(401, 'Invalid or expired session', 'INVALID_SESSION');
+
+function makeAccessToken(user, sessionId) {
+  return signAccessToken({
+    userId: user.id,
+    role: user.role,
+    hospitalId: user.hospitalId,
+    sessionId,
+  });
+}
+
+// Called after a successful login. Returns both tokens; the controller puts the refresh token in a cookie.
+export async function startSession(user, { ipAddress, userAgent }) {
+  const refreshToken = generateRefreshToken();
+  const session = await createSession({
+    userId: user.id,
+    refreshTokenHash: hashToken(refreshToken),
+    expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+    ipAddress,
+    userAgent,
+  });
+  return { accessToken: makeAccessToken(user, session.id), refreshToken };
+}
+
+// Trades a refresh token for a new access token AND a new refresh token (rotation).
+export async function refreshSession(oldRefreshToken, { ipAddress }) {
+  if (!oldRefreshToken) throw INVALID_SESSION();
+
+  const oldHash = hashToken(oldRefreshToken);
+  const session = await findSessionByTokenHash(oldHash);
+  if (!session) throw INVALID_SESSION();
+  if (session.revokedAt || session.expiresAt <= new Date()) throw INVALID_SESSION();
+
+  // An old token showed up again: it was probably stolen. Kill the whole session.
+  if (session.previousRefreshTokenHash === oldHash) {
+    await revokeSession(session.id);
+    throw INVALID_SESSION();
+  }
+
+  // A user who is no longer approved cannot keep a session alive.
+  if (session.user.status !== 'APPROVED') {
+    await revokeSession(session.id);
+    throw INVALID_SESSION();
+  }
+
+  const newRefreshToken = generateRefreshToken();
+  const rotated = await rotateSessionToken({
+    sessionId: session.id,
+    oldHash,
+    newHash: hashToken(newRefreshToken),
+    ipAddress,
+  });
+  if (!rotated) throw INVALID_SESSION(); // lost a race with another refresh using the same token
+
+  const { id, name, email, role } = session.user;
+  return {
+    accessToken: makeAccessToken(session.user, session.id),
+    refreshToken: newRefreshToken,
+    user: { id, name, email, role },
+  };
+}
