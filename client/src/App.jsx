@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react';
-
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+import RegisterPage from './pages/RegisterPage.jsx';
+import RegisterCompletePage from './pages/RegisterCompletePage.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import HomePage from './pages/HomePage.jsx';
+import AdminRegistrationsPage from './pages/AdminRegistrationsPage.jsx';
 
 export default function App() {
-  const [status, setStatus] = useState('checking...');
-
-  useEffect(() => {
-    fetch(`${API}/health`, { credentials: 'include' })
-      .then((r) => r.json())
-      .then((d) => setStatus(d.status))
-      .catch(() => setStatus('unreachable'));
-  }, []);
-
   return (
-    <main>
-      <h1>Healthcare Administration Platform</h1>
-      <p>API status: {status}</p>
-    </main>
+    <Routes>
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/register/complete" element={<RegisterCompletePage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/home" element={<ProtectedRoute><HomePage /></ProtectedRoute>} />
+      <Route
+        path="/admin/registrations"
+        element={<ProtectedRoute role="ADMIN"><AdminRegistrationsPage /></ProtectedRoute>}
+      />
+      <Route path="*" element={<Navigate to="/home" replace />} />
+    </Routes>
   );
 }
