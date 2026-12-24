@@ -11,6 +11,10 @@ const schema = z.object({
   // The refresh cookie is always Secure in production. Chrome accepts Secure cookies on http://localhost;
   // set false in development only if your browser (e.g. Safari) rejects them.
   COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  // Encrypts TOTP secrets (AES-256-GCM). Must be 32 random bytes, base64. Generate: openssl rand -base64 32
+  MFA_ENCRYPTION_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
   DATABASE_URL: z
     .string()
     .url()

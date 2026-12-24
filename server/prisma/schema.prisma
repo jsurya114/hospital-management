@@ -44,6 +44,9 @@ model User {
   departmentId String?    @db.Uuid // assigned on approval
   status       UserStatus @default(PENDING)
   emailVerifiedAt DateTime? // set when the user finished registration through the emailed link
+  mfaSecretEnc  String? // active TOTP secret, encrypted (AES-256-GCM). Set only when MFA is turned on.
+  mfaEnabledAt  DateTime? // set only after the first valid code; MFA is on from then
+  mfaLastStep   Int? // last TOTP time step accepted, so a code cannot be used twice
   reviewedById String?    @db.Uuid // admin who approved or rejected this user
   reviewedAt   DateTime?
   createdAt    DateTime   @default(now())
@@ -55,6 +58,8 @@ model User {
   reviewedUsers User[]         @relation("Review")
   sessions      Session[]
   loginAttempts LoginAttempt[]
+  mfaChallenges MfaChallenge[]
+  recoveryCodes RecoveryCode[]
 
   @@index([hospitalId])
   @@index([hospitalId, status]) // admin approval list: pending users of one hospital
@@ -136,4 +141,32 @@ model RegistrationToken {
 
   @@index([email, createdAt])
   @@index([expiresAt])
+}
+
+// Created after a correct password. It is the ONLY thing the user holds until the MFA code is verified.
+model MfaChallenge {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique // hash of the random challenge token
+  pendingSecretEnc String? // TOTP secret offered during setup, encrypted. Belongs to THIS login only.
+  expiresAt DateTime // 5 minutes
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String    @unique // hash only; the code itself is shown once
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

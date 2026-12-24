@@ -37,8 +37,14 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(async (email, password) => {
-    const data = await publicRequest('/auth/login', { method: 'POST', body: { email, password } });
+  // Step 1: a correct password only returns an MFA challenge ({ mfaToken, mfaStatus }). No tokens yet.
+  const login = useCallback(
+    (email, password) => publicRequest('/auth/login', { method: 'POST', body: { email, password } }),
+    [],
+  );
+
+  // Step 2: called after the MFA code was accepted. Only now do we hold an access token.
+  const completeLogin = useCallback((data) => {
     setAccessToken(data.accessToken);
     setUser(data.user);
     setRestoreError('');
@@ -50,7 +56,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, status, restoreError, login, logout }}>
+    <AuthContext.Provider value={{ user, status, restoreError, login, completeLogin, logout }}>
       {children}
     </AuthContext.Provider>
   );

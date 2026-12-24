@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { requestRegistrationLink, completeRegistration, loginUser } from '../services/auth.service.js';
+import { beginMfaChallenge, startSetup, confirmSetup, verifyLogin } from '../services/mfa.service.js';
 import { startSession, refreshSession, endSession } from '../services/session.service.js';
 import { REFRESH_COOKIE, setRefreshCookie, clearRefreshCookie, setCsrfCookie } from '../config/cookies.js';
 
@@ -24,17 +25,51 @@ export async function registerComplete(req, res, next) {
   }
 }
 
+// A correct password does NOT log you in. It only starts an MFA challenge (5 minutes, no tokens).
 export async function login(req, res, next) {
   try {
-    const meta = { ipAddress: req.ip, userAgent: req.get('user-agent') };
-    const loggedIn = await loginUser({ ...req.body, ...meta });
-    // Step 9 (MFA) will go between these two lines: no tokens until MFA passes.
-    const { accessToken, refreshToken } = await startSession(loggedIn, meta);
-    const { id, name, email, role, department } = loggedIn; // hospitalId stays out of the response body
-    const user = { id, name, email, role, department };
+    const loggedIn = await loginUser({
+      ...req.body,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    res.json(await beginMfaChallenge(loggedIn)); // { mfaToken, mfaStatus }
+  } catch (err) {
+    next(err);
+  }
+}
 
-    setRefreshCookie(res, refreshToken);
-    res.json({ accessToken, user });
+const requestMeta = (req) => ({ ipAddress: req.ip, userAgent: req.get('user-agent') });
+
+// Tokens are issued only here, after the MFA code was accepted.
+async function finishLogin(req, res, user, extra = {}) {
+  const { accessToken, refreshToken } = await startSession(user, requestMeta(req));
+  setRefreshCookie(res, refreshToken);
+  const { id, name, email, role, department } = user; // hospitalId stays out of the response body
+  res.json({ accessToken, user: { id, name, email, role, department }, ...extra });
+}
+
+export async function mfaSetupStart(req, res, next) {
+  try {
+    res.json(await startSetup(req.body));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function mfaSetupConfirm(req, res, next) {
+  try {
+    const { user, recoveryCodes } = await confirmSetup({ ...req.body, meta: requestMeta(req) });
+    await finishLogin(req, res, user, { recoveryCodes }); // recovery codes are shown once, only here
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function mfaVerify(req, res, next) {
+  try {
+    const { user } = await verifyLogin({ ...req.body, meta: requestMeta(req) });
+    await finishLogin(req, res, user);
   } catch (err) {
     next(err);
   }

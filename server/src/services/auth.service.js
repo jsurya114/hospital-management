@@ -2,6 +2,7 @@ import argon2 from 'argon2';
 import { AppError } from '../utils/AppError.js';
 import { findHospitalByCode } from '../repositories/hospital.repository.js';
 import { env } from '../config/env.js';
+import { MAX_FAILURES, LOCK_WINDOW_MS } from '../config/limits.js';
 import { generateRandomToken, hashToken } from '../utils/tokens.js';
 import { sendRegistrationEmail } from './mail.service.js';
 import { findUserByEmail } from '../repositories/user.repository.js';
@@ -63,8 +64,6 @@ export async function completeRegistration({ token, name, password, hospitalCode
 
 // ---------- Login ----------
 
-const MAX_FAILURES = 5;
-const LOCK_WINDOW_MS = 15 * 60 * 1000;
 
 // A real argon2 hash of a throwaway value. Unknown emails are checked against it,
 // so "email not found" takes as long as "wrong password".
@@ -116,5 +115,6 @@ export async function loginUser({ email, password, ipAddress, userAgent }) {
     email: user.email,
     role: user.role,
     department: user.department?.name ?? null,
+    mfaEnabled: Boolean(user.mfaEnabledAt),
   };
 }

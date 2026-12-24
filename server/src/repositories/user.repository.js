@@ -5,6 +5,7 @@ export function findUserByEmail(email) {
     where: { email },
     select: {
       id: true, hospitalId: true, name: true, email: true, role: true, status: true, passwordHash: true,
+      mfaEnabledAt: true,
       department: { select: { name: true } },
     },
   });

@@ -23,3 +23,9 @@ export const loginSchema = z.object({
   email: emailField,
   password: z.string().min(1).max(128),
 });
+
+const mfaToken = z.string().min(20).max(200);
+const code = z.string().trim().min(6).max(32); // 6-digit code, or a recovery code like abcd-efgh-jkmn-pqrs
+
+export const mfaStartSchema = z.object({ mfaToken });
+export const mfaCodeSchema = z.object({ mfaToken, code });
