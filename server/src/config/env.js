@@ -3,6 +3,8 @@ import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  // Number of reverse proxies in front of the API. 0 = none (client IP is the socket address).
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   CLIENT_ORIGIN: z.string().url().refine((v) => !v.endsWith('/'), 'no trailing slash'),
   DATABASE_URL: z
     .string()

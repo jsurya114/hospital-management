@@ -2,6 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import { env } from './config/env.js';
 import { corsOptions } from './config/cors.js';
 import routes from './routes/index.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
@@ -10,8 +11,8 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
-  // Set to the number of proxies in front of the app when deployed (needed for correct client IPs later).
-  app.set('trust proxy', 1);
+  // Only trust X-Forwarded-For from the real proxies in front of us; otherwise clients could fake their IP.
+  app.set('trust proxy', env.TRUST_PROXY);
 
   app.use(
     helmet({
