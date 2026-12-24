@@ -56,3 +56,17 @@ export function revokeSession(sessionId) {
     data: { revokedAt: new Date() },
   });
 }
+
+// Used on every authenticated request. Role, hospital and status come from the database,
+// never only from the token, so changes (rejection, role change) apply immediately.
+export function findSessionWithUser(sessionId) {
+  return prisma.session.findUnique({
+    where: { id: sessionId },
+    select: {
+      userId: true,
+      revokedAt: true,
+      expiresAt: true,
+      user: { select: { id: true, hospitalId: true, name: true, email: true, role: true, status: true } },
+    },
+  });
+}

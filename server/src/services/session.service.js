@@ -73,3 +73,13 @@ export async function refreshSession(oldRefreshToken, { ipAddress }) {
     user: { id, name, email, role },
   };
 }
+
+// Logout: revoke the session that owns this refresh token, even if the token is an old (rotated) one.
+// Always succeeds, even if the token is unknown.
+export async function endSession(refreshToken) {
+  if (!refreshToken) return;
+  const tokenHash = hashToken(refreshToken);
+  const session = await findSessionByTokenHash(tokenHash);
+  const sessionId = session?.id ?? (await findSessionIdByOldTokenHash(tokenHash));
+  if (sessionId) await revokeSession(sessionId);
+}

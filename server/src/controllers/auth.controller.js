@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { registerStaff, loginUser } from '../services/auth.service.js';
-import { startSession, refreshSession } from '../services/session.service.js';
+import { startSession, refreshSession, endSession } from '../services/session.service.js';
 import { REFRESH_COOKIE, setRefreshCookie, clearRefreshCookie, setCsrfCookie } from '../config/cookies.js';
 
 export async function register(req, res, next) {
@@ -49,4 +49,19 @@ export async function refresh(req, res, next) {
     if (err.code === 'INVALID_SESSION') clearRefreshCookie(res);
     next(err);
   }
+}
+
+export async function logout(req, res, next) {
+  try {
+    await endSession(req.cookies?.[REFRESH_COOKIE]);
+    clearRefreshCookie(res);
+    res.json({ message: 'Logged out' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function me(req, res) {
+  const { id, name, email, role, hospitalId } = req.user;
+  res.json({ user: { id, name, email, role, hospitalId } });
 }
