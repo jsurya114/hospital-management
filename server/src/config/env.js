@@ -42,7 +42,8 @@ const parsed = schema
     path: ['COOKIE_SECURE'],
     message: 'must be true in production',
   })
-  .safeParse(process.env);
+  // An empty value in .env (for example `SMTP_HOST=`) means "not set".
+  .safeParse(Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== '')));
 if (!parsed.success) {
   // Print only which variables are wrong, never their values.
   const names = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
