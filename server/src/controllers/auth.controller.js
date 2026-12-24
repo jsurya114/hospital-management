@@ -1,14 +1,25 @@
 import crypto from 'node:crypto';
-import { registerStaff, loginUser } from '../services/auth.service.js';
+import { requestRegistrationLink, completeRegistration, loginUser } from '../services/auth.service.js';
 import { startSession, refreshSession, endSession } from '../services/session.service.js';
 import { REFRESH_COOKIE, setRefreshCookie, clearRefreshCookie, setCsrfCookie } from '../config/cookies.js';
 
 export async function register(req, res, next) {
   try {
-    await registerStaff(req.body);
-    // Same response whether or not the email already existed.
+    await requestRegistrationLink(req.body.email);
+    // Same response whether or not the email already has an account.
     res.status(202).json({
-      message: 'Registration received. A hospital admin must approve your account before you can log in.',
+      message: 'If this email can be registered, we have sent a link to it. The link works once and expires in 30 minutes.',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function registerComplete(req, res, next) {
+  try {
+    await completeRegistration(req.body);
+    res.status(201).json({
+      message: 'Registration complete. A hospital admin must approve your account before you can log in.',
     });
   } catch (err) {
     next(err);

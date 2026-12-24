@@ -1,7 +1,7 @@
 import { AppError } from '../utils/AppError.js';
 import {
   signAccessToken,
-  generateRefreshToken,
+  generateRandomToken,
   hashToken,
   REFRESH_TOKEN_TTL_MS,
 } from '../utils/tokens.js';
@@ -26,7 +26,7 @@ function makeAccessToken(user, sessionId) {
 
 // Called after a successful login. Returns both tokens; the controller puts the refresh token in a cookie.
 export async function startSession(user, { ipAddress, userAgent }) {
-  const refreshToken = generateRefreshToken();
+  const refreshToken = generateRandomToken();
   const session = await createSession({
     userId: user.id,
     refreshTokenHash: hashToken(refreshToken),
@@ -57,7 +57,7 @@ export async function refreshSession(oldRefreshToken, { ipAddress }) {
     throw INVALID_SESSION();
   }
 
-  const newRefreshToken = generateRefreshToken();
+  const newRefreshToken = generateRandomToken();
   const rotated = await rotateSessionToken({
     sessionId: session.id,
     oldHash,

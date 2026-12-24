@@ -1,25 +1,64 @@
 import argon2 from 'argon2';
 import { AppError } from '../utils/AppError.js';
 import { findHospitalByCode } from '../repositories/hospital.repository.js';
-import { createUser, findUserByEmail } from '../repositories/user.repository.js';
+import { env } from '../config/env.js';
+import { generateRandomToken, hashToken } from '../utils/tokens.js';
+import { sendRegistrationEmail } from './mail.service.js';
+import { findUserByEmail } from '../repositories/user.repository.js';
+import {
+  findRecentToken,
+  replaceRegistrationToken,
+  findUsableToken,
+  useTokenAndCreateUser,
+} from '../repositories/registrationToken.repository.js';
 import { recordLoginAttempt, reserveLoginAttempt, finishLoginAttempt } from '../repositories/loginAttempt.repository.js';
 
+const LINK_TTL_MS = 30 * 60 * 1000;
+const RESEND_COOLDOWN_MS = 60 * 1000;
 const EMAIL_ALREADY_USED = 'P2002'; // Prisma's unique-constraint error code
+const INVALID_LINK = () => new AppError(400, 'This link is invalid or has expired', 'INVALID_LINK');
 
-export async function registerStaff({ name, email, password, hospitalCode, role }) {
+// Step 1: email a registration link if this email has no account. The caller always gets the same response.
+export async function requestRegistrationLink(email) {
+  if (await findUserByEmail(email)) return; // already has an account: send nothing
+  // At most one new link per minute per email, so nobody can flood someone's inbox.
+  if (await findRecentToken(email, new Date(Date.now() - RESEND_COOLDOWN_MS))) return;
+
+  const token = generateRandomToken();
+  await replaceRegistrationToken({
+    email,
+    tokenHash: hashToken(token),
+    expiresAt: new Date(Date.now() + LINK_TTL_MS),
+  });
+
+  // The token goes after "#", which browsers never send to a server, so it stays out of server logs.
+  const link = `${env.CLIENT_ORIGIN}/register/complete#token=${token}`;
+  // Not awaited: sending takes time, and waiting would reveal whether an email was sent.
+  sendRegistrationEmail(email, link).catch(() => console.error('Could not send registration email'));
+}
+
+// Step 2: the link was opened. Only now is the user created (as PENDING).
+export async function completeRegistration({ token, name, password, hospitalCode, role }) {
+  const link = await findUsableToken(hashToken(token));
+  if (!link) throw INVALID_LINK();
+
   const hospital = await findHospitalByCode(hospitalCode);
-  if (!hospital) {
-    throw new AppError(400, 'Invalid hospital ID', 'INVALID_HOSPITAL');
-  }
+  if (!hospital) throw new AppError(400, 'Invalid hospital ID', 'INVALID_HOSPITAL'); // link stays usable
 
-  // Hash before touching the email, so a duplicate email takes the same time as a new one.
   const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-
   try {
-    await createUser({ hospitalId: hospital.id, name, email, passwordHash, role });
+    const created = await useTokenAndCreateUser({
+      tokenId: link.id,
+      hospitalId: hospital.id,
+      name,
+      email: link.email, // the verified email from the link, never from the request
+      passwordHash,
+      role,
+    });
+    if (!created) throw INVALID_LINK(); // used by a parallel request
   } catch (err) {
-    // Email already registered: swallow the error so the response looks identical to success.
-    if (err.code !== EMAIL_ALREADY_USED) throw err;
+    if (err.code === EMAIL_ALREADY_USED) throw INVALID_LINK(); // an account appeared in the meantime
+    throw err;
   }
 }
 

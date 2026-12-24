@@ -35,8 +35,8 @@ export function verifyAccessToken(token) {
   return claims;
 }
 
-// Random 256-bit value. Only its hash is stored in the database.
-export function generateRefreshToken() {
+// Random 256-bit value (refresh tokens, registration links). Only its hash is stored in the database.
+export function generateRandomToken() {
   return crypto.randomBytes(32).toString('base64url');
 }
 

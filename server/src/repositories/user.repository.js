@@ -1,13 +1,5 @@
 import { prisma } from '../config/prisma.js';
 
-export function createUser({ hospitalId, name, email, passwordHash, role }) {
-  // status is not a parameter on purpose: new users always start as PENDING (the schema default).
-  return prisma.user.create({
-    data: { hospitalId, name, email, passwordHash, role },
-    select: { id: true },
-  });
-}
-
 export function findUserByEmail(email) {
   return prisma.user.findUnique({
     where: { email },
@@ -15,10 +7,10 @@ export function findUserByEmail(email) {
   });
 }
 
-// PENDING users of ONE hospital. Never selects passwordHash.
+// PENDING users of ONE hospital whose email is verified. Never selects passwordHash.
 export function findPendingUsers(hospitalId) {
   return prisma.user.findMany({
-    where: { hospitalId, status: 'PENDING', role: { not: 'ADMIN' } },
+    where: { hospitalId, status: 'PENDING', role: { not: 'ADMIN' }, emailVerifiedAt: { not: null } },
     select: { id: true, name: true, email: true, role: true, createdAt: true },
     orderBy: { createdAt: 'asc' },
   });

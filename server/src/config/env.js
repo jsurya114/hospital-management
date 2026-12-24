@@ -16,6 +16,13 @@ const schema = z.object({
     .url()
     .refine((v) => /^postgres(ql)?:\/\//.test(v), 'must be a postgresql:// URL'),
 
+  // Email. In development, leave SMTP_HOST empty: a free Ethereal test inbox is used and no real email is sent.
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  MAIL_FROM: z.string().min(3).default('Hospital Platform <no-reply@hospital.example>'),
+
   // Used only by `npm run db:seed`. Optional here so the API can run without them.
   SEED_ADMIN_EMAIL: z.string().email().optional(),
   SEED_ADMIN_NAME: z.string().min(1).max(100).optional(),
@@ -23,6 +30,10 @@ const schema = z.object({
 });
 
 const parsed = schema
+  .refine((e) => e.NODE_ENV !== 'production' || e.SMTP_HOST, {
+    path: ['SMTP_HOST'],
+    message: 'required in production',
+  })
   .refine((e) => e.NODE_ENV !== 'production' || e.COOKIE_SECURE, {
     path: ['COOKIE_SECURE'],
     message: 'must be true in production',
