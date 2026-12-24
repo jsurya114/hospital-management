@@ -7,3 +7,13 @@ export function validateBody(schema) {
     next();
   };
 }
+
+// Same idea for URL parameters such as /registrations/:id
+export function validateParams(schema) {
+  return (req, _res, next) => {
+    const result = schema.safeParse(req.params);
+    if (!result.success) return next(result.error);
+    req.params = result.data;
+    next();
+  };
+}

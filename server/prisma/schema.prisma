@@ -40,10 +40,14 @@ model User {
   passwordHash String // argon2 hash only, never the password
   role         Role
   status       UserStatus @default(PENDING)
+  reviewedById String?    @db.Uuid // admin who approved or rejected this user
+  reviewedAt   DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
   hospital      Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  reviewedBy    User?          @relation("Review", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedUsers User[]         @relation("Review")
   sessions      Session[]
   loginAttempts LoginAttempt[]
 
