@@ -3,16 +3,14 @@ import { requestRegistrationLink, completeRegistration, loginUser } from '../ser
 import { startSession, refreshSession, endSession } from '../services/session.service.js';
 import { REFRESH_COOKIE, setRefreshCookie, clearRefreshCookie, setCsrfCookie } from '../config/cookies.js';
 
-export async function register(req, res, next) {
-  try {
-    await requestRegistrationLink(req.body.email);
-    // Same response whether or not the email already has an account.
-    res.status(202).json({
-      message: 'If this email can be registered, we have sent a link to it. The link works once and expires in 30 minutes.',
-    });
-  } catch (err) {
-    next(err);
-  }
+export function register(req, res) {
+  // The work runs in the background and is not awaited. The response is sent before we know whether the
+  // email has an account, so response time cannot reveal it. Errors are logged without the email address.
+  requestRegistrationLink(req.body.email).catch(() => console.error('Registration link request failed'));
+
+  res.status(202).json({
+    message: 'If this email can be registered, we have sent a link to it. The link works once and expires in 30 minutes.',
+  });
 }
 
 export async function registerComplete(req, res, next) {

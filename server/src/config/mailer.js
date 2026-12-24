@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { env } from './env.js';
+import { env, isProd } from './env.js';
 
 let transportPromise;
 
@@ -8,7 +8,10 @@ async function createTransport() {
     return nodemailer.createTransport({
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
-      secure: env.SMTP_PORT === 465,
+      secure: env.SMTP_PORT === 465, // port 465 is TLS from the start
+      // Other ports must upgrade with STARTTLS. Without this a network attacker could strip the upgrade
+      // and read the link in plain text. Certificates are always verified (nodemailer's default).
+      requireTLS: isProd && env.SMTP_PORT !== 465,
       auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined,
     });
   }

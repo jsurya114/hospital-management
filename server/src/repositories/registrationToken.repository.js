@@ -1,21 +1,24 @@
 import { prisma } from '../config/prisma.js';
 
-// Was a link already created for this email since `since`? Used to stop email flooding.
-export function findRecentToken(email, since) {
-  return prisma.registrationToken.findFirst({
-    where: { email, createdAt: { gte: since } },
-    select: { id: true },
-  });
-}
+// Creates the link unless one was already created for this email since `since` (the cooldown).
+// Returns true if a link was created. The advisory lock makes "check, then create" one step per email,
+// so parallel requests cannot all pass the cooldown check. Older unused and expired links are removed.
+export function createLinkIfAllowed({ email, tokenHash, expiresAt, since }) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${email}))`;
 
-// Cancels older unused links for this email, removes expired ones, then stores the new one.
-export function replaceRegistrationToken({ email, tokenHash, expiresAt }) {
-  return prisma.$transaction([
-    prisma.registrationToken.deleteMany({
+    const recent = await tx.registrationToken.findFirst({
+      where: { email, createdAt: { gte: since } },
+      select: { id: true },
+    });
+    if (recent) return false;
+
+    await tx.registrationToken.deleteMany({
       where: { OR: [{ email, usedAt: null }, { expiresAt: { lt: new Date() } }] },
-    }),
-    prisma.registrationToken.create({ data: { email, tokenHash, expiresAt } }),
-  ]);
+    });
+    await tx.registrationToken.create({ data: { email, tokenHash, expiresAt } });
+    return true;
+  });
 }
 
 // Only returns a link that is unused and not expired.

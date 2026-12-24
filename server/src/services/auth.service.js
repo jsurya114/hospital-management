@@ -6,8 +6,7 @@ import { generateRandomToken, hashToken } from '../utils/tokens.js';
 import { sendRegistrationEmail } from './mail.service.js';
 import { findUserByEmail } from '../repositories/user.repository.js';
 import {
-  findRecentToken,
-  replaceRegistrationToken,
+  createLinkIfAllowed,
   findUsableToken,
   useTokenAndCreateUser,
 } from '../repositories/registrationToken.repository.js';
@@ -22,14 +21,14 @@ const INVALID_LINK = () => new AppError(400, 'This link is invalid or has expire
 export async function requestRegistrationLink(email) {
   if (await findUserByEmail(email)) return; // already has an account: send nothing
   // At most one new link per minute per email, so nobody can flood someone's inbox.
-  if (await findRecentToken(email, new Date(Date.now() - RESEND_COOLDOWN_MS))) return;
-
   const token = generateRandomToken();
-  await replaceRegistrationToken({
+  const created = await createLinkIfAllowed({
     email,
     tokenHash: hashToken(token),
     expiresAt: new Date(Date.now() + LINK_TTL_MS),
+    since: new Date(Date.now() - RESEND_COOLDOWN_MS),
   });
+  if (!created) return;
 
   // The token goes after "#", which browsers never send to a server, so it stays out of server logs.
   const link = `${env.CLIENT_ORIGIN}/register/complete#token=${token}`;
