@@ -1,0 +1,90 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  DOCTOR
+  NURSE
+  PHARMACIST
+  LAB_CHEMIST
+  RECEPTIONIST
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Hospital {
+  id           String   @id @default(uuid()) @db.Uuid
+  hospitalCode String   @unique // public Hospital ID used at registration, e.g. HSP001
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  users         User[]
+  loginAttempts LoginAttempt[]
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  hospitalId   String     @db.Uuid
+  email        String     @unique // always stored lowercased (normalized in the validator)
+  name         String
+  passwordHash String // argon2 hash only, never the password
+  role         Role
+  status       UserStatus @default(PENDING)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  hospital      Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  sessions      Session[]
+  loginAttempts LoginAttempt[]
+
+  @@index([hospitalId])
+  @@index([hospitalId, status]) // admin approval list: pending users of one hospital
+  @@index([hospitalId, role])
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique // SHA-256 of the refresh token, never the token
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+  ipAddress        String?
+  userAgent        String?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String?  @db.Uuid // null when the email matches no user
+  hospitalId    String?  @db.Uuid
+  email         String // attempted email, lowercased; never the password
+  ipAddress     String?
+  userAgent     String?
+  success       Boolean
+  failureReason String? // internal reason (e.g. BAD_PASSWORD, LOCKED); never shown to the client
+  createdAt     DateTime @default(now())
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  hospital Hospital? @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+
+  @@index([email, createdAt]) // lockout lookups
+  @@index([ipAddress, createdAt]) // per-IP rate/abuse lookups
+  @@index([userId, createdAt])
+  @@index([hospitalId, createdAt])
+}

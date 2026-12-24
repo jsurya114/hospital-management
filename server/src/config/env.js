@@ -4,6 +4,15 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CLIENT_ORIGIN: z.string().url().refine((v) => !v.endsWith('/'), 'no trailing slash'),
+  DATABASE_URL: z
+    .string()
+    .url()
+    .refine((v) => /^postgres(ql)?:\/\//.test(v), 'must be a postgresql:// URL'),
+
+  // Used only by `npm run db:seed`. Optional here so the API can run without them.
+  SEED_ADMIN_EMAIL: z.string().email().optional(),
+  SEED_ADMIN_NAME: z.string().min(1).max(100).optional(),
+  SEED_ADMIN_PASSWORD: z.string().min(12, 'min 12 characters').max(128).optional(),
 });
 
 const parsed = schema.safeParse(process.env);
