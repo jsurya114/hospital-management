@@ -2,7 +2,7 @@ import argon2 from 'argon2';
 import { AppError } from '../utils/AppError.js';
 import { findHospitalByCode } from '../repositories/hospital.repository.js';
 import { createUser, findUserByEmail } from '../repositories/user.repository.js';
-import { recordLoginAttempt, countRecentFailures } from '../repositories/loginAttempt.repository.js';
+import { recordLoginAttempt, reserveLoginAttempt, finishLoginAttempt } from '../repositories/loginAttempt.repository.js';
 
 const EMAIL_ALREADY_USED = 'P2002'; // Prisma's unique-constraint error code
 
@@ -35,17 +35,22 @@ const DUMMY_HASH = await argon2.hash('not-a-real-password', { type: argon2.argon
 const INVALID_LOGIN = () => new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
 
 export async function loginUser({ email, password, ipAddress, userAgent }) {
-  const log = (user, success, failureReason) =>
-    recordLoginAttempt({
-      email, userId: user?.id, hospitalId: user?.hospitalId, ipAddress, userAgent, success, failureReason,
-    });
-
-  // 1. Locked? Checked by email (not user), so unknown emails behave exactly like real ones.
-  const since = new Date(Date.now() - LOCK_WINDOW_MS);
-  if ((await countRecentFailures(email, since)) >= MAX_FAILURES) {
-    await log(null, false, 'LOCKED');
+  // 1. Reserve an attempt slot first. Locked? Checked by email (not user), so unknown emails
+  //    behave exactly like real ones.
+  const attemptId = await reserveLoginAttempt({
+    email,
+    ipAddress,
+    userAgent,
+    since: new Date(Date.now() - LOCK_WINDOW_MS),
+    maxFailures: MAX_FAILURES,
+  });
+  if (!attemptId) {
+    await recordLoginAttempt({ email, ipAddress, userAgent, success: false, failureReason: 'LOCKED' });
     throw new AppError(429, 'Too many failed attempts. Try again later.', 'ACCOUNT_LOCKED');
   }
+
+  const finish = (user, success, failureReason) =>
+    finishLoginAttempt(attemptId, { userId: user?.id, hospitalId: user?.hospitalId, success, failureReason });
 
   // 2. Verify the password (against a dummy hash if the email is unknown).
   const user = await findUserByEmail(email);
@@ -53,18 +58,18 @@ export async function loginUser({ email, password, ipAddress, userAgent }) {
 
   // 3. Every failure gives the client the same error; the real reason goes only to LoginAttempt.
   if (!user) {
-    await log(null, false, 'UNKNOWN_EMAIL');
+    await finish(null, false, 'UNKNOWN_EMAIL');
     throw INVALID_LOGIN();
   }
   if (!passwordOk) {
-    await log(user, false, 'BAD_PASSWORD');
+    await finish(user, false, 'BAD_PASSWORD');
     throw INVALID_LOGIN();
   }
   if (user.status !== 'APPROVED') {
-    await log(user, false, `ACCOUNT_${user.status}`); // ACCOUNT_PENDING or ACCOUNT_REJECTED
+    await finish(user, false, `ACCOUNT_${user.status}`); // ACCOUNT_PENDING or ACCOUNT_REJECTED
     throw INVALID_LOGIN();
   }
 
-  await log(user, true);
+  await finish(user, true);
   return { id: user.id, name: user.name, email: user.email, role: user.role };
 }
