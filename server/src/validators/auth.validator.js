@@ -11,3 +11,9 @@ export const registerSchema = z.object({
   hospitalCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,20}$/, 'Invalid hospital ID'),
   role: z.enum(SELF_REGISTER_ROLES),
 });
+
+// Login does not enforce password rules: a wrong password is just "wrong", never a hint.
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  password: z.string().min(1).max(128),
+});

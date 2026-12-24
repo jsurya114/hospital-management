@@ -7,3 +7,10 @@ export function createUser({ hospitalId, name, email, passwordHash, role }) {
     select: { id: true },
   });
 }
+
+export function findUserByEmail(email) {
+  return prisma.user.findUnique({
+    where: { email },
+    select: { id: true, hospitalId: true, name: true, email: true, role: true, status: true, passwordHash: true },
+  });
+}
