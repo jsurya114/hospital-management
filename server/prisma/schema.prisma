@@ -56,7 +56,6 @@ model Session {
   id               String    @id @default(uuid()) @db.Uuid
   userId           String    @db.Uuid
   refreshTokenHash String    @unique // SHA-256 of the current refresh token, never the token
-  previousRefreshTokenHash String? // hash of the token before the last rotation; seeing it again means reuse
   expiresAt        DateTime
   revokedAt        DateTime?
   lastUsedAt       DateTime?
@@ -68,7 +67,20 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
-  @@index([previousRefreshTokenHash])
+
+  history RefreshTokenHistory[]
+}
+
+// Every refresh token that has been replaced. If one of these shows up again, it was reused.
+model RefreshTokenHistory {
+  id        String   @id @default(uuid()) @db.Uuid
+  sessionId String   @db.Uuid
+  tokenHash String   @unique
+  rotatedAt DateTime @default(now())
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
 }
 
 model LoginAttempt {

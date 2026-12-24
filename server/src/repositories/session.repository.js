@@ -13,14 +13,12 @@ export function createSession({ userId, refreshTokenHash, expiresAt, ipAddress, 
   });
 }
 
-// Matches the current token hash OR the previous one (the previous one means "token reuse").
+// Finds the session whose CURRENT refresh token has this hash.
 export function findSessionByTokenHash(tokenHash) {
-  return prisma.session.findFirst({
-    where: { OR: [{ refreshTokenHash: tokenHash }, { previousRefreshTokenHash: tokenHash }] },
+  return prisma.session.findUnique({
+    where: { refreshTokenHash: tokenHash },
     select: {
       id: true,
-      refreshTokenHash: true,
-      previousRefreshTokenHash: true,
       expiresAt: true,
       revokedAt: true,
       user: { select: { id: true, hospitalId: true, name: true, email: true, role: true, status: true } },
@@ -28,19 +26,28 @@ export function findSessionByTokenHash(tokenHash) {
   });
 }
 
-// Swaps in the new hash only if the old one is still current. Returns true if it won.
-// If two requests rotate the same token at once, only one gets true.
-export async function rotateSessionToken({ sessionId, oldHash, newHash, ipAddress }) {
-  const result = await prisma.session.updateMany({
-    where: { id: sessionId, refreshTokenHash: oldHash, revokedAt: null },
-    data: {
-      refreshTokenHash: newHash,
-      previousRefreshTokenHash: oldHash,
-      lastUsedAt: new Date(),
-      ipAddress: ipAddress ?? null,
-    },
+// If this hash belongs to an OLD (already replaced) token, returns its session id.
+export async function findSessionIdByOldTokenHash(tokenHash) {
+  const row = await prisma.refreshTokenHistory.findUnique({
+    where: { tokenHash },
+    select: { sessionId: true },
   });
-  return result.count === 1;
+  return row?.sessionId ?? null;
+}
+
+// Replaces the current hash and records the old one in history, in ONE transaction.
+// Returns true if this request won; if two requests rotate the same token at once, only one gets true.
+export function rotateSessionToken({ sessionId, oldHash, newHash, ipAddress }) {
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.session.updateMany({
+      where: { id: sessionId, refreshTokenHash: oldHash, revokedAt: null },
+      data: { refreshTokenHash: newHash, lastUsedAt: new Date(), ipAddress: ipAddress ?? null },
+    });
+    if (result.count !== 1) return false;
+
+    await tx.refreshTokenHistory.create({ data: { sessionId, tokenHash: oldHash } });
+    return true;
+  });
 }
 
 export function revokeSession(sessionId) {

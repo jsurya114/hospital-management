@@ -8,6 +8,7 @@ import {
 import {
   createSession,
   findSessionByTokenHash,
+  findSessionIdByOldTokenHash,
   rotateSessionToken,
   revokeSession,
 } from '../repositories/session.repository.js';
@@ -42,14 +43,13 @@ export async function refreshSession(oldRefreshToken, { ipAddress }) {
 
   const oldHash = hashToken(oldRefreshToken);
   const session = await findSessionByTokenHash(oldHash);
-  if (!session) throw INVALID_SESSION();
-  if (session.revokedAt || session.expiresAt <= new Date()) throw INVALID_SESSION();
-
-  // An old token showed up again: it was probably stolen. Kill the whole session.
-  if (session.previousRefreshTokenHash === oldHash) {
-    await revokeSession(session.id);
+  if (!session) {
+    // Not a current token. If it is an OLD one, it was probably stolen: kill its whole session.
+    const reusedSessionId = await findSessionIdByOldTokenHash(oldHash);
+    if (reusedSessionId) await revokeSession(reusedSessionId);
     throw INVALID_SESSION();
   }
+  if (session.revokedAt || session.expiresAt <= new Date()) throw INVALID_SESSION();
 
   // A user who is no longer approved cannot keep a session alive.
   if (session.user.status !== 'APPROVED') {
