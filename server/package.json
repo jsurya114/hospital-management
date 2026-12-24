@@ -13,7 +13,9 @@
     "admin:reset-mfa": "node --env-file=.env scripts/reset-admin-mfa.js",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "postdb:migrate": "prisma generate"
+    "postdb:migrate": "prisma generate",
+    "test:db": "node --env-file=.env scripts/prepare-test-db.js",
+    "test": "npm run test:db && node --env-file=.env --import ./test/setup.js --test --test-concurrency=1 test/*.test.js"
   },
   "engines": {
     "node": ">=20.6"

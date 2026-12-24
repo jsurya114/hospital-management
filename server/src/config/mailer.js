@@ -4,6 +4,8 @@ import { env, isProd } from './env.js';
 let transportPromise;
 
 async function createTransport() {
+  // Automated tests: build the message but send nothing (no network).
+  if (env.NODE_ENV === 'test') return nodemailer.createTransport({ jsonTransport: true });
   if (env.SMTP_HOST) {
     return nodemailer.createTransport({
       host: env.SMTP_HOST,
@@ -33,4 +35,4 @@ export function getTransport() {
   return transportPromise;
 }
 
-export const usingTestInbox = !env.SMTP_HOST;
+export const usingTestInbox = !env.SMTP_HOST && env.NODE_ENV !== 'test';
