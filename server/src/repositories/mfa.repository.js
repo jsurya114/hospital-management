@@ -88,6 +88,9 @@ export async function enableMfa({ userId, secretEnc, step, challengeId, recovery
       });
       if (enabled.count !== 1 || used.count !== 1) throw new Error('ROLLBACK');
 
+      // Sessions that exist now were created with the password alone. The new session is created after this.
+      await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+
       await tx.recoveryCode.createMany({
         data: recoveryCodeHashes.map((codeHash) => ({ userId, codeHash })),
       });
