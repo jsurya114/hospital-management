@@ -29,6 +29,7 @@ model Hospital {
   updatedAt    DateTime @updatedAt
 
   users         User[]
+  departments   Department[]
   loginAttempts LoginAttempt[]
 }
 
@@ -38,7 +39,9 @@ model User {
   email        String     @unique // always stored lowercased (normalized in the validator)
   name         String
   passwordHash String // argon2 hash only, never the password
-  role         Role
+  requestedRole Role // what the person asked for when registering; only a request
+  role         Role? // the role the admin assigned on approval; null until approved
+  departmentId String?    @db.Uuid // assigned on approval
   status       UserStatus @default(PENDING)
   emailVerifiedAt DateTime? // set when the user finished registration through the emailed link
   reviewedById String?    @db.Uuid // admin who approved or rejected this user
@@ -47,6 +50,7 @@ model User {
   updatedAt    DateTime   @updatedAt
 
   hospital      Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  department    Department?    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   reviewedBy    User?          @relation("Review", fields: [reviewedById], references: [id], onDelete: SetNull)
   reviewedUsers User[]         @relation("Review")
   sessions      Session[]
@@ -55,6 +59,19 @@ model User {
   @@index([hospitalId])
   @@index([hospitalId, status]) // admin approval list: pending users of one hospital
   @@index([hospitalId, role])
+  @@index([departmentId])
+}
+
+model Department {
+  id         String   @id @default(uuid()) @db.Uuid
+  hospitalId String   @db.Uuid
+  name       String
+  createdAt  DateTime @default(now())
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  users    User[]
+
+  @@unique([hospitalId, name])
 }
 
 model Session {

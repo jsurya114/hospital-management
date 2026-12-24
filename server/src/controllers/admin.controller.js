@@ -1,22 +1,39 @@
-import { listPendingRegistrations, reviewRegistration } from '../services/admin.service.js';
+import {
+  listPendingRegistrations,
+  listDepartments,
+  approveRegistration,
+  rejectRegistration,
+} from '../services/admin.service.js';
 
 export async function listRegistrations(req, res, next) {
   try {
-    const registrations = await listPendingRegistrations(req.user.hospitalId);
-    res.json({ registrations });
+    res.json({ registrations: await listPendingRegistrations(req.user.hospitalId) });
   } catch (err) {
     next(err);
   }
 }
 
-const reviewWith = (newStatus) => async (req, res, next) => {
+export async function getDepartments(req, res, next) {
   try {
-    const result = await reviewRegistration({ admin: req.user, userId: req.params.id, newStatus });
-    res.json(result);
+    res.json({ departments: await listDepartments(req.user.hospitalId) });
   } catch (err) {
     next(err);
   }
-};
+}
 
-export const approveRegistration = reviewWith('APPROVED');
-export const rejectRegistration = reviewWith('REJECTED');
+export async function approve(req, res, next) {
+  try {
+    const { role, departmentId } = req.body;
+    res.json(await approveRegistration({ admin: req.user, userId: req.params.id, role, departmentId }));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function reject(req, res, next) {
+  try {
+    res.json(await rejectRegistration({ admin: req.user, userId: req.params.id }));
+  } catch (err) {
+    next(err);
+  }
+}

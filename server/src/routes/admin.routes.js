@@ -1,12 +1,8 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { validateParams } from '../middleware/validate.js';
-import { registrationIdSchema } from '../validators/admin.validator.js';
-import {
-  listRegistrations,
-  approveRegistration,
-  rejectRegistration,
-} from '../controllers/admin.controller.js';
+import { validateBody, validateParams } from '../middleware/validate.js';
+import { registrationIdSchema, approveSchema } from '../validators/admin.validator.js';
+import { listRegistrations, getDepartments, approve, reject } from '../controllers/admin.controller.js';
 
 const router = Router();
 
@@ -14,7 +10,8 @@ const router = Router();
 router.use(requireAuth, requireRole('ADMIN'));
 
 router.get('/registrations', listRegistrations);
-router.post('/registrations/:id/approve', validateParams(registrationIdSchema), approveRegistration);
-router.post('/registrations/:id/reject', validateParams(registrationIdSchema), rejectRegistration);
+router.get('/departments', getDepartments);
+router.post('/registrations/:id/approve', validateParams(registrationIdSchema), validateBody(approveSchema), approve);
+router.post('/registrations/:id/reject', validateParams(registrationIdSchema), reject);
 
 export default router;

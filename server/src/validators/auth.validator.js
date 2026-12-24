@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-// ADMIN is not in this list, so nobody can register as an admin.
-export const SELF_REGISTER_ROLES = ['DOCTOR', 'NURSE', 'PHARMACIST', 'LAB_CHEMIST', 'RECEPTIONIST'];
+// ADMIN is not in this list, so nobody can request or be assigned the admin role.
+export const STAFF_ROLES = ['DOCTOR', 'NURSE', 'PHARMACIST', 'LAB_CHEMIST', 'RECEPTIONIST'];
 
 const emailField = z.string().trim().toLowerCase().email().max(254);
 
@@ -15,7 +15,7 @@ export const registerCompleteSchema = z.object({
   name: z.string().trim().min(2).max(100),
   password: z.string().min(12, 'Password must be at least 12 characters').max(128),
   hospitalCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,20}$/, 'Invalid hospital ID'),
-  role: z.enum(SELF_REGISTER_ROLES),
+  role: z.enum(STAFF_ROLES),
 });
 
 // Login does not enforce password rules: a wrong password is just "wrong", never a hint.

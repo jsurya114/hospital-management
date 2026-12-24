@@ -10,18 +10,25 @@ export function findUserByEmail(email) {
 // PENDING users of ONE hospital whose email is verified. Never selects passwordHash.
 export function findPendingUsers(hospitalId) {
   return prisma.user.findMany({
-    where: { hospitalId, status: 'PENDING', role: { not: 'ADMIN' }, emailVerifiedAt: { not: null } },
-    select: { id: true, name: true, email: true, role: true, createdAt: true },
+    where: { hospitalId, status: 'PENDING', requestedRole: { not: 'ADMIN' }, emailVerifiedAt: { not: null } },
+    select: { id: true, name: true, email: true, requestedRole: true, createdAt: true },
     orderBy: { createdAt: 'asc' },
   });
 }
 
-// One atomic update: it only matches a PENDING, non-admin user of this hospital.
-// Returns true if a user was changed. Missing, other-hospital, already-reviewed and admin users all give false.
-export async function reviewPendingUser({ userId, hospitalId, reviewerId, status }) {
+// One atomic update: it only matches a PENDING, verified user of this hospital (never an admin).
+// `assignment` is { role, departmentId } when approving, and empty when rejecting.
+// Returns true if a user was changed. Missing, other-hospital and already-reviewed users all give false.
+export async function reviewPendingUser({ userId, hospitalId, reviewerId, status, assignment = {} }) {
   const result = await prisma.user.updateMany({
-    where: { id: userId, hospitalId, status: 'PENDING', role: { not: 'ADMIN' } },
-    data: { status, reviewedById: reviewerId, reviewedAt: new Date() },
+    where: {
+      id: userId,
+      hospitalId,
+      status: 'PENDING',
+      requestedRole: { not: 'ADMIN' },
+      emailVerifiedAt: { not: null },
+    },
+    data: { status, reviewedById: reviewerId, reviewedAt: new Date(), ...assignment },
   });
   return result.count === 1;
 }

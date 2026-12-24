@@ -37,8 +37,9 @@ export function useTokenAndCreateUser({ tokenId, hospitalId, name, email, passwo
     if (used.count !== 1) return false;
 
     // status is not set on purpose: new users are always PENDING (the schema default).
+    // The chosen role is only a request. The real role is assigned by the admin on approval.
     await tx.user.create({
-      data: { hospitalId, name, email, passwordHash, role, emailVerifiedAt: new Date() },
+      data: { hospitalId, name, email, passwordHash, requestedRole: role, emailVerifiedAt: new Date() },
     });
     return true;
   });

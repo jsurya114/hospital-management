@@ -4,6 +4,7 @@ import { env } from '../src/config/env.js';
 import { prisma } from '../src/config/prisma.js';
 
 const HOSPITAL_CODE = 'HSP001';
+const DEPARTMENTS = ['Cardiology', 'Pharmacy', 'Laboratory', 'Reception'];
 
 async function main() {
   const { SEED_ADMIN_EMAIL, SEED_ADMIN_NAME, SEED_ADMIN_PASSWORD } = env;
@@ -19,6 +20,15 @@ async function main() {
     create: { hospitalCode: HOSPITAL_CODE, name: 'Synthetic General Hospital' },
   });
 
+  // Idempotent: the (hospitalId, name) pair is unique.
+  for (const name of DEPARTMENTS) {
+    await prisma.department.upsert({
+      where: { hospitalId_name: { hospitalId: hospital.id, name } },
+      update: {},
+      create: { hospitalId: hospital.id, name },
+    });
+  }
+
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     console.log(`Seed: admin already exists (${existing.hospitalId === hospital.id ? 'HSP001' : 'OTHER HOSPITAL'}), nothing changed.`);
@@ -32,11 +42,12 @@ async function main() {
       email,
       name: SEED_ADMIN_NAME,
       passwordHash,
+      requestedRole: 'ADMIN',
       role: 'ADMIN',
       status: 'APPROVED',
     },
   });
-  console.log('Seed: created hospital HSP001 and its admin.');
+  console.log('Seed: created hospital HSP001, its departments and its admin.');
 }
 
 main()
