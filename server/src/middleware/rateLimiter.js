@@ -18,4 +18,5 @@ export const registerLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 10 });
 export const registerCompleteLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 10 });
 export const loginLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 20 });
 export const refreshLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 30 });
-export const mfaLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 30 });
+export const otpVerifyLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 30 });
+export const otpResendLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 10 });

@@ -1,6 +1,5 @@
 import { AppError } from '../utils/AppError.js';
 import { findPendingUsers, reviewPendingUser, findStaffByHospital } from '../repositories/user.repository.js';
-import { resetMfa } from '../repositories/mfa.repository.js';
 import { findDepartmentsByHospital, findDepartmentInHospital } from '../repositories/department.repository.js';
 
 const notFound = (what) => new AppError(404, `${what} not found`, 'NOT_FOUND');
@@ -40,16 +39,4 @@ async function review({ admin, userId, status, assignment }) {
 
 export function listStaff(adminHospitalId) {
   return findStaffByHospital(adminHospitalId);
-}
-
-// An admin can reset MFA only for approved staff of their OWN hospital, never for an admin (not even themselves).
-// Every "no" gives the same 404.
-export async function resetStaffMfa({ admin, userId }) {
-  const done = await resetMfa({
-    where: { id: userId, hospitalId: admin.hospitalId, status: 'APPROVED', role: { not: 'ADMIN' } },
-    resetById: admin.id,
-    source: 'ADMIN_UI',
-  });
-  if (!done) throw notFound('User');
-  return { id: userId, mfaReset: true };
 }

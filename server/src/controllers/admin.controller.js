@@ -4,7 +4,6 @@ import {
   approveRegistration,
   rejectRegistration,
   listStaff,
-  resetStaffMfa,
 } from '../services/admin.service.js';
 
 export async function listRegistrations(req, res, next) {
@@ -43,14 +42,6 @@ export async function reject(req, res, next) {
 export async function getStaff(req, res, next) {
   try {
     res.json({ staff: await listStaff(req.user.hospitalId) });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function resetMfaForUser(req, res, next) {
-  try {
-    res.json(await resetStaffMfa({ admin: req.user, userId: req.params.id }));
   } catch (err) {
     next(err);
   }

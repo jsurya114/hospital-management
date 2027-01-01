@@ -115,6 +115,5 @@ export async function loginUser({ email, password, ipAddress, userAgent }) {
     email: user.email,
     role: user.role,
     department: user.department?.name ?? null,
-    mfaEnabled: Boolean(user.mfaEnabledAt),
   };
 }

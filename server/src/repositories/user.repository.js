@@ -5,7 +5,6 @@ export function findUserByEmail(email) {
     where: { email },
     select: {
       id: true, hospitalId: true, name: true, email: true, role: true, status: true, passwordHash: true,
-      mfaEnabledAt: true,
       department: { select: { name: true } },
     },
   });
@@ -41,8 +40,8 @@ export async function reviewPendingUser({ userId, hospitalId, reviewerId, status
 export async function findStaffByHospital(hospitalId) {
   const users = await prisma.user.findMany({
     where: { hospitalId, status: 'APPROVED', role: { not: 'ADMIN' } },
-    select: { id: true, name: true, email: true, role: true, mfaEnabledAt: true, department: { select: { name: true } } },
+    select: { id: true, name: true, email: true, role: true, department: { select: { name: true } } },
     orderBy: { name: 'asc' },
   });
-  return users.map(({ mfaEnabledAt, department, ...u }) => ({ ...u, department: department?.name ?? null, mfaEnabled: Boolean(mfaEnabledAt) }));
+  return users.map(({ department, ...u }) => ({ ...u, department: department?.name ?? null }));
 }

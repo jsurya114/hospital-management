@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { requestRegistrationLink, completeRegistration, loginUser } from '../services/auth.service.js';
-import { beginMfaChallenge, startSetup, confirmSetup, verifyLogin } from '../services/mfa.service.js';
+import { beginLoginChallenge, resendCode, verifyCode } from '../services/otp.service.js';
 import { startSession, refreshSession, endSession } from '../services/session.service.js';
 import { REFRESH_COOKIE, setRefreshCookie, clearRefreshCookie, setCsrfCookie } from '../config/cookies.js';
 
@@ -25,51 +25,38 @@ export async function registerComplete(req, res, next) {
   }
 }
 
-// A correct password does NOT log you in. It only starts an MFA challenge (5 minutes, no tokens).
+const requestMeta = (req) => ({ ipAddress: req.ip, userAgent: req.get('user-agent') });
+
+// A correct password does NOT log you in. It only emails a code and starts a challenge (no tokens).
 export async function login(req, res, next) {
   try {
-    const loggedIn = await loginUser({
-      ...req.body,
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
-    });
-    res.json(await beginMfaChallenge(loggedIn)); // { mfaToken, mfaStatus }
+    const loggedIn = await loginUser({ ...req.body, ...requestMeta(req) });
+    res.json(await beginLoginChallenge(loggedIn, requestMeta(req)));
   } catch (err) {
     next(err);
   }
 }
 
-const requestMeta = (req) => ({ ipAddress: req.ip, userAgent: req.get('user-agent') });
-
-// Tokens are issued only here, after the MFA code was accepted.
-async function finishLogin(req, res, user, extra = {}) {
+// Tokens are issued only here, after the emailed code was accepted.
+async function finishLogin(req, res, user) {
   const { accessToken, refreshToken } = await startSession(user, requestMeta(req));
   setRefreshCookie(res, refreshToken);
   const { id, name, email, role, department } = user; // hospitalId stays out of the response body
-  res.json({ accessToken, user: { id, name, email, role, department }, ...extra });
+  res.json({ accessToken, user: { id, name, email, role, department } });
 }
 
-export async function mfaSetupStart(req, res, next) {
+export async function otpVerify(req, res, next) {
   try {
-    res.json(await startSetup(req.body));
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function mfaSetupConfirm(req, res, next) {
-  try {
-    const { user, recoveryCodes } = await confirmSetup({ ...req.body, meta: requestMeta(req) });
-    await finishLogin(req, res, user, { recoveryCodes }); // recovery codes are shown once, only here
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function mfaVerify(req, res, next) {
-  try {
-    const { user } = await verifyLogin({ ...req.body, meta: requestMeta(req) });
+    const { user } = await verifyCode({ ...req.body, meta: requestMeta(req) });
     await finishLogin(req, res, user);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function otpResend(req, res, next) {
+  try {
+    res.json(await resendCode({ ...req.body, meta: requestMeta(req) }));
   } catch (err) {
     next(err);
   }

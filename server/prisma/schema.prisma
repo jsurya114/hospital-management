@@ -44,9 +44,6 @@ model User {
   departmentId String?    @db.Uuid // assigned on approval
   status       UserStatus @default(PENDING)
   emailVerifiedAt DateTime? // set when the user finished registration through the emailed link
-  mfaSecretEnc  String? // active TOTP secret, encrypted (AES-256-GCM). Set only when MFA is turned on.
-  mfaEnabledAt  DateTime? // set only after the first valid code; MFA is on from then
-  mfaLastStep   Int? // last TOTP time step accepted, so a code cannot be used twice
   reviewedById String?    @db.Uuid // admin who approved or rejected this user
   reviewedAt   DateTime?
   createdAt    DateTime   @default(now())
@@ -58,8 +55,8 @@ model User {
   reviewedUsers User[]         @relation("Review")
   sessions      Session[]
   loginAttempts LoginAttempt[]
-  mfaChallenges MfaChallenge[]
-  recoveryCodes RecoveryCode[]
+  loginChallenges LoginChallenge[]
+  otpEvents     OtpEvent[]
   mfaResets     MfaReset[]     @relation("ResetUser")
   mfaResetsDone MfaReset[]     @relation("ResetBy")
 
@@ -146,14 +143,17 @@ model RegistrationToken {
 }
 
 // Created after a correct password. It is the ONLY thing the user holds until the MFA code is verified.
-model MfaChallenge {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
-  tokenHash String    @unique // hash of the random challenge token
-  pendingSecretEnc String? // TOTP secret offered during setup, encrypted. Belongs to THIS login only.
-  expiresAt DateTime // 5 minutes
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
+model LoginChallenge {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  tokenHash   String    @unique // hash of the random challenge token
+  codeHash    String // HMAC of the emailed 6-digit code (never the code itself)
+  codeSentAt  DateTime // when the current code was emailed; resend is allowed 60 seconds later
+  attempts    Int       @default(0) // wrong or right tries on this challenge; NOT reset by a resend
+  resendCount Int       @default(0)
+  expiresAt   DateTime // the current code stops working here (5 minutes after it was sent)
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -161,16 +161,20 @@ model MfaChallenge {
   @@index([expiresAt])
 }
 
-model RecoveryCode {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
-  codeHash  String    @unique // hash only; the code itself is shown once
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
+// One row per step of the email-code login. Never contains the code.
+model OtpEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String?  @db.Uuid
+  challengeId String?  @db.Uuid // no relation: a challenge is deleted when replaced, its history stays
+  type        String // SENT, RESENT, SEND_FAILED, WRONG_CODE, TOO_MANY, EXPIRED, VERIFIED
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  @@index([userId])
+  @@index([userId, createdAt])
+  @@index([ipAddress, createdAt])
 }
 
 // Who reset whose MFA, and when. Rows are kept. resetById is empty when the command-line script did it.
