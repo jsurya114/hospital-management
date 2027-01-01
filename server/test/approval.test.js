@@ -142,3 +142,27 @@ test('an approved person can start a login (they reach the code step)', async ()
   assert.equal(res.status, 200);
   assert.ok(res.body.challengeToken);
 });
+
+test('the department must be of the kind the role needs', async () => {
+  const h = await createHospital('HSPK01', [
+    'Cardiology', { name: 'Pharmacy', kind: 'PHARMACY' }, { name: 'Laboratory', kind: 'LABORATORY' }, { name: 'Reception', kind: 'RECEPTION' },
+  ]);
+  const admin = await createUser({ hospital: h, role: 'ADMIN' });
+  const token = (await sessionFor(admin)).accessToken;
+  const id = (name) => h.departments.find((d) => d.name === name).id;
+  const allowed = { DOCTOR: 'Cardiology', NURSE: 'Cardiology', PHARMACIST: 'Pharmacy', LAB_CHEMIST: 'Laboratory', RECEPTIONIST: 'Reception' };
+
+  for (const [role, right] of Object.entries(allowed)) {
+    for (const name of Object.keys({ Cardiology: 1, Pharmacy: 1, Laboratory: 1, Reception: 1 })) {
+      const person = await pendingIn(h, { requestedRole: role });
+      const res = await approve(token, person.id, { role, departmentId: id(name) });
+      if (name === right) {
+        assert.equal(res.status, 200, `${role} in ${name}`);
+      } else {
+        assert.equal(res.status, 400, `${role} in ${name}`);
+        assert.equal(res.body.error.code, 'ROLE_DEPARTMENT_MISMATCH');
+        assert.equal((await prisma.user.findUnique({ where: { id: person.id } })).status, 'PENDING');
+      }
+    }
+  }
+});

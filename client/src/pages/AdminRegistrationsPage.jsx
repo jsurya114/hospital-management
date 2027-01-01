@@ -11,6 +11,9 @@ import Table from '../components/ui/Table.jsx';
 // The admin may assign any of these. ADMIN is not offered (and the backend refuses it anyway).
 const ROLES = ['DOCTOR', 'NURSE', 'PHARMACIST', 'LAB_CHEMIST', 'RECEPTIONIST'];
 
+// Each role belongs to one kind of department (the server checks this too).
+const KIND_FOR_ROLE = { DOCTOR: 'CLINICAL', NURSE: 'CLINICAL', PHARMACIST: 'PHARMACY', LAB_CHEMIST: 'LABORATORY', RECEPTIONIST: 'RECEPTION' };
+
 const label = (role) => role.replace('_', ' ');
 
 // One pending person. The role starts as what they requested, but the admin can change it.
@@ -23,7 +26,7 @@ function RegistrationRow({ registration, departments, busy, onApprove, onReject 
       <td data-label="Name">{registration.name}</td>
       <td data-label="Email" className="wrap">{registration.email}</td>
       <td data-label="Role">
-        <Select label={`Role for ${registration.name}`} hideLabel value={role} onChange={(e) => setRole(e.target.value)}>
+        <Select label={`Role for ${registration.name}`} hideLabel value={role} onChange={(e) => { setRole(e.target.value); setDepartmentId(''); }}>
           {ROLES.map((r) => (
             <option key={r} value={r}>
               {label(r)}{r === registration.requestedRole ? ' (requested)' : ''}
@@ -34,7 +37,7 @@ function RegistrationRow({ registration, departments, busy, onApprove, onReject 
       <td data-label="Department">
         <Select label={`Department for ${registration.name}`} hideLabel value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
           <option value="">Select department</option>
-          {departments.map((d) => (
+          {departments.filter((d) => d.kind === KIND_FOR_ROLE[role]).map((d) => (
             <option key={d.id} value={d.id}>{d.name}</option>
           ))}
         </Select>
