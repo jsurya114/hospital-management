@@ -142,7 +142,7 @@ model RegistrationToken {
   @@index([expiresAt])
 }
 
-// Created after a correct password. It is the ONLY thing the user holds until the MFA code is verified.
+// Created after a correct password. It is the ONLY thing the user holds until the emailed code is verified.
 model LoginChallenge {
   id          String    @id @default(uuid()) @db.Uuid
   userId      String    @db.Uuid
@@ -177,7 +177,7 @@ model OtpEvent {
   @@index([ipAddress, createdAt])
 }
 
-// Who reset whose MFA, and when. Rows are kept. resetById is empty when the command-line script did it.
+// History only: who reset whose authenticator app, from the time before email codes. Kept on purpose; nothing writes to it now.
 model MfaReset {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
