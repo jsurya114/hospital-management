@@ -11,12 +11,11 @@ beforeEach(async () => {
   hospital = await createHospital('HSP001');
 });
 
-test('a correct password gives only an MFA challenge: no cookie, no access token', async () => {
-  const user = await createUser({ hospital, mfa: true });
+test('a correct password gives only a code challenge: no cookie, no access token', async () => {
+  const user = await createUser({ hospital });
   const res = await login(user.email);
   assert.equal(res.status, 200);
-  assert.equal(res.body.mfaStatus, 'CODE_REQUIRED');
-  assert.ok(res.body.mfaToken);
+  assert.ok(res.body.challengeToken);
   assert.equal(res.body.accessToken, undefined);
   assert.deepEqual(res.setCookie, []);
   assert.equal(await prisma.session.count(), 0, 'no session before the code is verified');

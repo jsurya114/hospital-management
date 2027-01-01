@@ -1,10 +1,9 @@
 import { once } from 'node:events';
 import crypto from 'node:crypto';
 import argon2 from 'argon2';
-import { generateSecret, generateSync } from 'otplib';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
-import { encryptSecret } from '../src/utils/crypto.js';
+import { getTransport } from '../src/config/mailer.js';
 import { startSession } from '../src/services/session.service.js';
 import { generateRandomToken, hashToken } from '../src/utils/tokens.js';
 
@@ -14,7 +13,26 @@ export const PASSWORD = 'correct-horse-battery-staple';
 let base;
 let server;
 
+// Every email the app sends in tests is recorded here instead of delivered (the test transport builds the
+// message and sends nothing). This is how tests read the login code. `failMail` makes sending fail on purpose.
+const mails = [];
+let failMail = false;
+export const clearMails = () => { mails.length = 0; };
+export const setMailFailure = (on) => { failMail = on; };
+const codeOf = (mail) => mail.text.match(/login code is (\d{6})/)?.[1];
+export const mailsTo = (email) => mails.filter((m) => m.to === email);
+// The newest login code that was emailed to this address.
+export const latestCode = (email) => codeOf(mailsTo(email).at(-1));
+export const allCodes = () => mails.map(codeOf).filter(Boolean);
+
 export async function startServer() {
+  const transport = await getTransport();
+  const realSend = transport.sendMail.bind(transport);
+  transport.sendMail = async (mail) => {
+    if (failMail) throw new Error('smtp down');
+    mails.push(mail);
+    return realSend(mail);
+  };
   server = createApp().listen(0, '127.0.0.1');
   await once(server, 'listening');
   base = `http://127.0.0.1:${server.address().port}/api`;
@@ -81,14 +99,12 @@ export async function createHospital(code, departments = ['Cardiology', 'Pharmac
 let emailCounter = 0;
 export const newEmail = (prefix = 'user') => `${prefix}${++emailCounter}@test.example`;
 
-// Creates a user straight in the database (fast). With mfa: true the user already has MFA set up.
-// Returns the row plus the plain password and (if MFA is on) the TOTP secret.
+// Creates a user straight in the database (fast). Returns the row plus the plain password.
 export async function createUser({
   hospital, email = newEmail(), name = 'Test User', role = 'DOCTOR', status = 'APPROVED',
-  requestedRole, department, verified = true, mfa = false, password = PASSWORD,
+  requestedRole, department, verified = true, password = PASSWORD,
 }) {
   const id = crypto.randomUUID();
-  const mfaSecret = mfa ? generateSecret() : null;
   const user = await prisma.user.create({
     data: {
       id,
@@ -101,10 +117,9 @@ export async function createUser({
       departmentId: department?.id ?? null,
       status,
       emailVerifiedAt: verified ? new Date() : null,
-      ...(mfa ? { mfaSecretEnc: encryptSecret(mfaSecret, id), mfaEnabledAt: new Date() } : {}),
     },
   });
-  return { ...user, password, mfaSecret };
+  return { ...user, password };
 }
 
 // A logged-in session without going through the login screens. Returns { accessToken, refreshToken }.
@@ -121,24 +136,27 @@ export async function createRegistrationLink(email, { expiresInMs = 30 * 60 * 10
   return token;
 }
 
-// ---------- login and MFA ----------
-
-// A valid 6-digit code. stepsAhead = 1 gives the next 30-second code (used when the current one was already spent).
-export const totp = (secret, stepsAhead = 0) =>
-  generateSync({ secret, epoch: Math.floor(Date.now() / 1000) + stepsAhead * 30 });
+// ---------- login and email code ----------
 
 export const login = (email, password = PASSWORD, ip) => api('POST', '/auth/login', { body: { email, password }, ip });
+export const verifyCode = (challengeToken, code, ip) => api('POST', '/auth/otp/verify', { body: { challengeToken, code }, ip });
+export const resendCode = (challengeToken, ip) => api('POST', '/auth/otp/resend', { body: { challengeToken }, ip });
 
-export async function mfaTokenFor(user) {
+// Password step. Returns the response, the challenge token and the code that was emailed.
+export async function startLogin(user) {
   const res = await login(user.email, user.password);
-  return res.body.mfaToken;
+  return { res, challengeToken: res.body.challengeToken, code: latestCode(user.email) };
 }
 
-// Whole login for a user who already has MFA: password, then a code that has not been used yet.
-export async function fullLogin(user, stepsAhead = 1) {
-  const mfaToken = await mfaTokenFor(user);
-  return api('POST', '/auth/mfa/verify', { body: { mfaToken, code: totp(user.mfaSecret, stepsAhead) } });
+// The whole login: password, then the emailed code.
+export async function fullLogin(user) {
+  const { challengeToken, code } = await startLogin(user);
+  return verifyCode(challengeToken, code);
 }
+
+// Pretends the current code was sent `ms` ago (to get past the 60-second resend wait without sleeping).
+export const backdateCode = (challengeToken, ms = 61_000) =>
+  prisma.loginChallenge.updateMany({ where: { tokenHash: hashToken(challengeToken) }, data: { codeSentAt: new Date(Date.now() - ms) } });
 
 // Registration does its work after answering (on purpose, so timing reveals nothing). Wait until it shows up.
 export async function eventually(check, { tries = 50, delayMs = 40 } = {}) {

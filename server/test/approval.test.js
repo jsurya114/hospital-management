@@ -27,7 +27,6 @@ test('admin routes need a login and the ADMIN role', async () => {
   for (const [method, path] of [
     ['GET', '/admin/registrations'], ['GET', '/admin/departments'], ['GET', '/admin/staff'],
     ['POST', `/admin/registrations/${doctor.id}/approve`], ['POST', `/admin/registrations/${doctor.id}/reject`],
-    ['POST', `/admin/users/${doctor.id}/reset-mfa`],
   ]) {
     assert.equal((await api(method, path)).status, 401, `${path} without a token`);
     assert.equal((await api(method, path, { token: doctorToken })).status, 403, `${path} as a doctor`);
@@ -136,10 +135,10 @@ test('departments: an admin sees only their own hospital\'s', async () => {
   assert.deepEqual(res.body.departments.map((d) => d.id).sort(), a.departments.map((d) => d.id).sort());
 });
 
-test('an approved person can start a login (they reach the MFA step)', async () => {
+test('an approved person can start a login (they reach the code step)', async () => {
   const person = await pendingIn(a);
   await approve(tokenA, person.id, { role: 'NURSE', departmentId: a.departments[0].id });
   const res = await api('POST', '/auth/login', { body: { email: person.email, password: person.password } });
   assert.equal(res.status, 200);
-  assert.equal(res.body.mfaStatus, 'SETUP_REQUIRED');
+  assert.ok(res.body.challengeToken);
 });

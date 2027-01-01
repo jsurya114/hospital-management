@@ -129,7 +129,7 @@ test('complete: a pending user cannot log in', async () => {
   await complete(await createRegistrationLink(email));
   const res = await api('POST', '/auth/login', { body: { email, password: PASSWORD } });
   assert.equal(res.status, 401);
-  assert.equal(res.body.mfaToken, undefined);
+  assert.equal(res.body.challengeToken, undefined);
 });
 
 test('a new link replaces an older one for the same email', async () => {
