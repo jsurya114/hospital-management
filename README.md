@@ -44,6 +44,7 @@ Generate the secrets for `.env`:
 ```bash
 openssl rand -base64 48   # JWT_ACCESS_SECRET
 openssl rand -base64 32   # OTP_HMAC_KEY
+openssl rand -base64 32   # AUDIT_HMAC_KEY
 ```
 
 For development you also need `SEED_ADMIN_PASSWORD` (12+ characters) set before `npm run db:seed`, and
@@ -70,6 +71,7 @@ to see the code, or configure real SMTP.
 | `TEST_DATABASE_URL` | A separate database whose name ends in `_test`. Used only by `npm test`. |
 | `JWT_ACCESS_SECRET` | Signs access tokens (32+ characters). |
 | `OTP_HMAC_KEY` | Secret key (32+ characters) for hashing emailed login codes. Generate with `openssl rand -base64 32`. |
+| `AUDIT_HMAC_KEY` | Secret key (32+ characters) that seals the audit log hash chain. Generate with `openssl rand -base64 32`. Keep it safe: without it the log can no longer be verified. |
 | `OTP_DEMO_MODE` | `true` or `false` (default `false`). **Testing only:** when `true` the login code is also returned by the API (`demoOtp`) and shown on screen. The server refuses to start if it is `true` and `NODE_ENV=production`. |
 | `COOKIE_SECURE` | `true` (default). See Safari note below. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Real email. Leave `SMTP_HOST` empty in development. |
@@ -163,9 +165,10 @@ Base path `/api`. All responses are JSON and `Cache-Control: no-store`. Errors l
 | `GET /patients/purposes` | logged in | The purposes the caller's role may choose. No patient data. |
 | `GET /patients`, `GET /patients/:id` (+ `X-Purpose`) | clinical staff | Patients the caller may open, and one record limited to the caller's role. |
 | `POST /patients/:id/notes`, `/vitals`, `/prescriptions`, `/lab-orders` | by role | Add clinical entries (see the table above). |
+| `GET /admin/audit?limit&beforeSeq&result`, `GET /admin/audit/verify` | ADMIN | The audit log of the admin's hospital (newest first), and a check of its hash chain. Reading either is recorded too. |
 | `POST /patients/:id/prescriptions/:rxId/dispense`, `POST /patients/:id/lab-orders/:orderId/results` | pharmacist, lab chemist | Finish open work. |
 
-React pages: `/register`, `/register/complete`, `/login`, `/home`, `/admin/registrations`, `/admin/staff`, `/admin/patients`, `/admin/patients/:id`, `/patients`, `/patients/:id`.
+React pages: `/register`, `/register/complete`, `/login`, `/home`, `/admin/registrations`, `/admin/staff`, `/admin/patients`, `/admin/patients/:id`, `/patients`, `/patients/:id`, `/admin/audit`.
 
 ## Security decisions
 
@@ -261,6 +264,30 @@ all of these hold, read from the database on every request:
   last action (milliseconds). Dispensing and adding a result are single atomic updates, so they cannot happen twice.
 - A role can have only one purpose for now. The check still runs, so adding purposes later needs no new code path.
 
+## Audit log (module D)
+
+- **What is recorded:** every request to `/api/patients` (list, view, each kind of add, dispense, add result), allowed
+  or denied: user, role, hospital, the patient id that was asked for, time, action, purpose, result, the real
+  reason for a denial, and the IP address. No clinical text is ever stored. The purpose header is stored only if it is
+  one of the known purposes. An admin reading or verifying the log is recorded too.
+- **No record, no access:** the guard writes the entry **before** the request goes on. If the entry cannot be
+  written, the request is refused with `503 AUDIT_UNAVAILABLE`, even one that would have been allowed, and
+  no data is returned or changed. Errors while deciding count as a refusal and are logged as such.
+- **Hash chain per hospital:** each entry has a number (1, 2, 3, ... no gaps) and stores the hash of the entry before
+  it. Its own hash is an HMAC-SHA256 (key `AUDIT_HMAC_KEY`, kept outside the database) over all its fields and that
+  previous hash. Someone who edits the database can therefore not fix up the chain without the key.
+- **Safe under parallel requests:** adding an entry takes a per-hospital database lock, reads the last hash and
+  inserts, in one transaction, so parallel requests line up and the chain never forks. Other hospitals do not wait.
+- **Append-only:** a database trigger refuses `UPDATE` and `DELETE` on the table. The application has no code that
+  changes or removes an entry.
+- **Verify:** `GET /admin/audit/verify` walks the whole chain and reports the first entry that was changed, is
+  missing, or has a broken link. The "Audit log" page shows it with a button.
+- **Not covered:** requests without a valid login (401) are not recorded, because there is no user to name. The
+  log covers patient-record requests only, not admin actions such as registering a patient or assigning staff.
+  Removing the **newest** entries cannot be detected, because nothing later points back at them (keep copies of the
+  latest entry number and hash somewhere else if that matters). Someone with both the database and the key can
+  rebuild the whole chain. A database superuser can drop the trigger.
+
 ## Known limitations
 
 - **No emergency (break-glass) access.** Access to a patient is strictly deny by default. If a patient needs urgent
@@ -313,6 +340,7 @@ Server (`server/.env` or the host's environment):
 | `TEST_DATABASE_URL` | not on the server | Only for `npm test` on a developer machine. Never point it at a real database. |
 | `JWT_ACCESS_SECRET` | required | 32+ random characters. `openssl rand -base64 48`. Changing it logs everyone out. |
 | `OTP_HMAC_KEY` | required | 32+ random characters. `openssl rand -base64 32`. Changing it only invalidates codes that are waiting to be entered. Use a different value from `JWT_ACCESS_SECRET` and from other environments. |
+| `AUDIT_HMAC_KEY` | required | 32+ random characters. `openssl rand -base64 32`. Store it apart from the database (for example only in the host's secret store). **Do not change or lose it**: verification of existing entries would fail. Use a different value from the other secrets. |
 | `OTP_DEMO_MODE` | must be `false` | `false` (or leave it out). The server will not start with `true` in production. |
 | `COOKIE_SECURE` | must be `true` | `true` (the default). Production refuses `false`. |
 | `SMTP_HOST` | required | Mail server host name, e.g. `<smtp.your-provider.example>`. Production refuses to start without it. |

@@ -32,6 +32,7 @@ model Hospital {
   departments   Department[]
   loginAttempts LoginAttempt[]
   patients      Patient[]
+  auditLogs     AuditLog[]
 }
 
 model User {
@@ -64,6 +65,7 @@ model User {
   assignments        PatientAssignment[] @relation("AssignedStaff")
   assignmentsMade    PatientAssignment[] @relation("AssignedBy")
   assignmentsEnded   PatientAssignment[] @relation("EndedBy")
+  auditLogs          AuditLog[]
 
   @@index([hospitalId])
   @@index([hospitalId, status]) // admin approval list: pending users of one hospital
@@ -385,4 +387,38 @@ model LabResult {
   labOrder LabOrder @relation(fields: [labOrderId], references: [id], onDelete: Restrict)
 
   @@index([labOrderId])
+}
+
+// ---------- Audit log ----------
+
+enum AuditResult {
+  ALLOWED
+  DENIED
+}
+
+// One row per patient-record request, allowed or denied. Append-only: a database trigger (in the migration)
+// refuses UPDATE and DELETE. Each hospital has its own hash chain: `hash` is an HMAC over this row and `prevHash`,
+// and `prevHash` is the `hash` of the row with seq - 1 (64 zeros for the first row).
+model AuditLog {
+  id         String      @id @default(uuid()) @db.Uuid
+  hospitalId String      @db.Uuid
+  seq        Int // 1, 2, 3 ... per hospital, no gaps
+  createdAt  DateTime
+  userId     String      @db.Uuid
+  userRole   Role
+  patientId  String?     @db.Uuid // the id that was asked for; no foreign key, so a refused id is kept too
+  action     String
+  purpose    String? // only a known purpose is stored; anything else is stored as empty (the reason says so)
+  result     AuditResult
+  reason     String
+  ipAddress  String?
+  prevHash   String
+  hash       String
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([hospitalId, seq])
+  @@index([hospitalId, patientId])
+  @@index([userId])
 }

@@ -13,6 +13,8 @@ const schema = z.object({
   COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   // Key for hashing emailed login codes (HMAC). Generate with: openssl rand -base64 32
   OTP_HMAC_KEY: z.string().min(32, 'min 32 characters'),
+  // Key for the audit log hash chain. Whoever has only the database cannot forge entries without it.
+  AUDIT_HMAC_KEY: z.string().min(32, 'min 32 characters'),
   // TESTING ONLY. When true, the login code is also returned in the API response (as demoOtp).
   // The server refuses to start with this on in production.
   OTP_DEMO_MODE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),

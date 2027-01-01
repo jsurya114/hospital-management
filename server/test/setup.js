@@ -16,4 +16,5 @@ delete process.env.SMTP_HOST;
 // Random per run: these keys only ever protect throwaway test data.
 process.env.JWT_ACCESS_SECRET = crypto.randomBytes(48).toString('base64');
 process.env.OTP_HMAC_KEY = crypto.randomBytes(32).toString('base64');
+process.env.AUDIT_HMAC_KEY = crypto.randomBytes(32).toString('base64');
 delete process.env.OTP_DEMO_MODE; // tests choose it themselves

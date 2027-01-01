@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { validateBody, validateParams } from '../middleware/validate.js';
+import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
+import { recordAdminAction } from '../middleware/patientAccess.js';
+import { auditQuerySchema } from '../validators/audit.validator.js';
+import * as audit from '../controllers/adminAudit.controller.js';
 import { registrationIdSchema, approveSchema } from '../validators/admin.validator.js';
 import { patientIdSchema, assignmentParamsSchema, createPatientSchema, assignStaffSchema } from '../validators/patient.validator.js';
 import {
@@ -27,5 +30,9 @@ router.get('/patients/:id/assignable-staff', validateParams(patientIdSchema), li
 router.post('/patients/:id/assignments', validateParams(patientIdSchema), validateBody(assignStaffSchema), assign);
 router.delete('/patients/:id/assignments/:assignmentId', validateParams(assignmentParamsSchema), unassign);
 router.post('/patients/:id/discharge', validateParams(patientIdSchema), dischargePatient);
+
+// The audit log of the admin's own hospital. Reading it is recorded in the log as well.
+router.get('/audit', validateQuery(auditQuerySchema), recordAdminAction('VIEW_AUDIT_LOG'), audit.list);
+router.get('/audit/verify', recordAdminAction('VERIFY_AUDIT_LOG'), audit.verify);
 
 export default router;

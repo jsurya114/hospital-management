@@ -27,6 +27,7 @@ export default function HomePage() {
             <Link to="/admin/registrations" className="btn btn-secondary">Review registrations</Link>
             <Link to="/admin/staff" className="btn btn-secondary">Manage staff</Link>
             <Link to="/admin/patients" className="btn btn-secondary">Patients</Link>
+            <Link to="/admin/audit" className="btn btn-secondary">Audit log</Link>
           </div>
         </Card>
       )}

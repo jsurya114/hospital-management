@@ -304,7 +304,7 @@ test('bad input is refused after access is granted', async () => {
   for (const [role, route, body] of bads) {
     assert.equal((await as(role, 'POST', `/patients/${patient.id}/${route}`, { body })).status, 400, `${role} ${route}`);
   }
-  assert.equal((await api('GET', '/patients/not-a-uuid', { token: tokens.DOCTOR, headers: { 'X-Purpose': 'TREATMENT' } })).status, 400);
+  assertDenied(await view('DOCTOR', 'not-a-uuid'), 'a malformed id is a refused request (and is logged), not a 400');
 });
 
 test('a hospital or author sent in the body is ignored', async () => {

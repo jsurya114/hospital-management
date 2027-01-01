@@ -130,6 +130,7 @@ function loadSettings(overrides) {
       DATABASE_URL: process.env.DATABASE_URL,
       JWT_ACCESS_SECRET: 'j'.repeat(40),
       OTP_HMAC_KEY: 'o'.repeat(40),
+      AUDIT_HMAC_KEY: 'a'.repeat(40),
       CLIENT_ORIGIN: 'https://app.example.test',
       SMTP_HOST: 'smtp.example.test',
       ...overrides,
