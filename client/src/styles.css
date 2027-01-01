@@ -66,6 +66,9 @@ a:hover { color: var(--accent-hover); }
 /* ---------- Forms ---------- */
 form { display: grid; gap: var(--space-3); }
 .field { display: grid; gap: var(--space-1); }
+/* A form with several short fields: two columns on wide screens, one on narrow ones. */
+.form-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
+.form-grid .form-actions { grid-column: 1 / -1; }
 .field label { font-size: var(--text-sm); font-weight: 600; }
 .input-row { display: flex; gap: var(--space-2); }
 .input-row .input { flex: 1; min-width: 0; }

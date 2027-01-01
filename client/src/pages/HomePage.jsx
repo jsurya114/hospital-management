@@ -21,6 +21,7 @@ export default function HomePage() {
           <div className="row">
             <Link to="/admin/registrations" className="btn btn-secondary">Review registrations</Link>
             <Link to="/admin/staff" className="btn btn-secondary">Manage staff</Link>
+            <Link to="/admin/patients" className="btn btn-secondary">Patients</Link>
           </div>
         </Card>
       )}

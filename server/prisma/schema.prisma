@@ -31,34 +31,39 @@ model Hospital {
   users         User[]
   departments   Department[]
   loginAttempts LoginAttempt[]
+  patients      Patient[]
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  hospitalId   String     @db.Uuid
-  email        String     @unique // always stored lowercased (normalized in the validator)
-  name         String
-  passwordHash String // argon2 hash only, never the password
-  requestedRole Role // what the person asked for when registering; only a request
-  role         Role? // the role the admin assigned on approval; null until approved
-  departmentId String?    @db.Uuid // assigned on approval
-  status       UserStatus @default(PENDING)
+  id              String     @id @default(uuid()) @db.Uuid
+  hospitalId      String     @db.Uuid
+  email           String     @unique // always stored lowercased (normalized in the validator)
+  name            String
+  passwordHash    String // argon2 hash only, never the password
+  requestedRole   Role // what the person asked for when registering; only a request
+  role            Role? // the role the admin assigned on approval; null until approved
+  departmentId    String?    @db.Uuid // assigned on approval
+  status          UserStatus @default(PENDING)
   emailVerifiedAt DateTime? // set when the user finished registration through the emailed link
-  reviewedById String?    @db.Uuid // admin who approved or rejected this user
-  reviewedAt   DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  reviewedById    String?    @db.Uuid // admin who approved or rejected this user
+  reviewedAt      DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
-  hospital      Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
-  department    Department?    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  reviewedBy    User?          @relation("Review", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewedUsers User[]         @relation("Review")
-  sessions      Session[]
-  loginAttempts LoginAttempt[]
-  loginChallenges LoginChallenge[]
-  otpEvents     OtpEvent[]
-  mfaResets     MfaReset[]     @relation("ResetUser")
-  mfaResetsDone MfaReset[]     @relation("ResetBy")
+  hospital           Hospital            @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  department         Department?         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  reviewedBy         User?               @relation("Review", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedUsers      User[]              @relation("Review")
+  sessions           Session[]
+  loginAttempts      LoginAttempt[]
+  loginChallenges    LoginChallenge[]
+  otpEvents          OtpEvent[]
+  mfaResets          MfaReset[]          @relation("ResetUser")
+  mfaResetsDone      MfaReset[]          @relation("ResetBy")
+  patientsRegistered Patient[]           @relation("PatientCreator")
+  assignments        PatientAssignment[] @relation("AssignedStaff")
+  assignmentsMade    PatientAssignment[] @relation("AssignedBy")
+  assignmentsEnded   PatientAssignment[] @relation("EndedBy")
 
   @@index([hospitalId])
   @@index([hospitalId, status]) // admin approval list: pending users of one hospital
@@ -66,14 +71,24 @@ model User {
   @@index([departmentId])
 }
 
-model Department {
-  id         String   @id @default(uuid()) @db.Uuid
-  hospitalId String   @db.Uuid
-  name       String
-  createdAt  DateTime @default(now())
+// What a department is for. Patients belong only to CLINICAL departments; the others serve them.
+enum DepartmentKind {
+  CLINICAL
+  PHARMACY
+  LABORATORY
+  RECEPTION
+}
 
-  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+model Department {
+  id         String         @id @default(uuid()) @db.Uuid
+  hospitalId String         @db.Uuid
+  name       String
+  kind       DepartmentKind @default(CLINICAL)
+  createdAt  DateTime       @default(now())
+
+  hospital Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
   users    User[]
+  patients Patient[]
 
   @@unique([hospitalId, name])
 }
@@ -91,10 +106,10 @@ model Session {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  history RefreshTokenHistory[]
+
   @@index([userId])
   @@index([expiresAt])
-
-  history RefreshTokenHistory[]
 }
 
 // Every refresh token that has been replaced. If one of these shows up again, it was reused.
@@ -189,4 +204,185 @@ model MfaReset {
   resetBy User? @relation("ResetBy", fields: [resetById], references: [id], onDelete: SetNull)
 
   @@index([userId])
+}
+
+// ---------- Patients (synthetic data only) ----------
+
+enum Sex {
+  FEMALE
+  MALE
+  OTHER
+}
+
+enum PatientStatus {
+  ADMITTED
+  DISCHARGED
+}
+
+// Demographics and admission. This is all an ADMIN may see of a patient.
+model Patient {
+  id                    String        @id @default(uuid()) @db.Uuid
+  hospitalId            String        @db.Uuid
+  departmentId          String        @db.Uuid // a CLINICAL department of the same hospital (checked in the service)
+  mrn                   String // synthetic medical record number, unique inside one hospital
+  name                  String
+  dateOfBirth           DateTime      @db.Date
+  sex                   Sex
+  phone                 String
+  address               String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  status                PatientStatus @default(ADMITTED)
+  admittedAt            DateTime      @default(now())
+  dischargedAt          DateTime?
+  createdById           String?       @db.Uuid
+  createdAt             DateTime      @default(now())
+
+  hospital      Hospital            @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  department    Department          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  createdBy     User?               @relation("PatientCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  assignments   PatientAssignment[]
+  allergies     Allergy[]
+  vitals        Vital[]
+  notes         Note[]
+  prescriptions Prescription[]
+  labOrders     LabOrder[]
+
+  @@unique([hospitalId, mrn])
+  @@index([hospitalId, status])
+  @@index([departmentId])
+}
+
+// Which doctor or nurse looks after which patient. A row is never deleted: ending it sets endedAt.
+// At most one ACTIVE row (endedAt empty) per patient and user: a partial unique index written by hand in the migration.
+model PatientAssignment {
+  id           String    @id @default(uuid()) @db.Uuid
+  hospitalId   String    @db.Uuid
+  patientId    String    @db.Uuid
+  userId       String    @db.Uuid
+  assignedById String    @db.Uuid
+  createdAt    DateTime  @default(now())
+  endedAt      DateTime?
+  endedById    String?   @db.Uuid // empty when it ended because the patient was discharged
+
+  patient    Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  user       User    @relation("AssignedStaff", fields: [userId], references: [id], onDelete: Restrict)
+  assignedBy User    @relation("AssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+  endedBy    User?   @relation("EndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+
+  @@index([patientId, endedAt])
+  @@index([userId, endedAt])
+}
+
+// ---------- Clinical data: seeded only. No admin route reads or writes these tables. ----------
+// Authors are optional because seeded rows have no real staff member behind them.
+
+enum NoteKind {
+  DOCTOR
+  CARE
+}
+
+enum PrescriptionStatus {
+  PENDING
+  DISPENSED
+  STOPPED
+}
+
+enum LabOrderStatus {
+  ORDERED
+  COMPLETED
+}
+
+model Allergy {
+  id         String   @id @default(uuid()) @db.Uuid
+  hospitalId String   @db.Uuid
+  patientId  String   @db.Uuid
+  substance  String
+  reaction   String
+  severity   String
+  createdAt  DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+}
+
+model Vital {
+  id           String   @id @default(uuid()) @db.Uuid
+  hospitalId   String   @db.Uuid
+  patientId    String   @db.Uuid
+  recordedById String?  @db.Uuid
+  heartRate    Int
+  bpSystolic   Int
+  bpDiastolic  Int
+  tempC        Decimal  @db.Decimal(4, 1)
+  spo2         Int
+  recordedAt   DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, recordedAt])
+}
+
+model Note {
+  id         String   @id @default(uuid()) @db.Uuid
+  hospitalId String   @db.Uuid
+  patientId  String   @db.Uuid
+  authorId   String?  @db.Uuid
+  kind       NoteKind
+  body       String
+  createdAt  DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, kind, createdAt])
+}
+
+model Prescription {
+  id             String             @id @default(uuid()) @db.Uuid
+  hospitalId     String             @db.Uuid
+  patientId      String             @db.Uuid
+  prescribedById String?            @db.Uuid
+  drug           String
+  dose           String
+  route          String
+  frequency      String
+  status         PrescriptionStatus @default(PENDING)
+  createdAt      DateTime           @default(now())
+  dispensedAt    DateTime?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, status])
+}
+
+model LabOrder {
+  id          String         @id @default(uuid()) @db.Uuid
+  hospitalId  String         @db.Uuid
+  patientId   String         @db.Uuid
+  orderedById String?        @db.Uuid
+  test        String
+  status      LabOrderStatus @default(ORDERED)
+  createdAt   DateTime       @default(now())
+  completedAt DateTime?
+
+  patient Patient     @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  results LabResult[]
+
+  @@index([patientId, status])
+}
+
+model LabResult {
+  id             String   @id @default(uuid()) @db.Uuid
+  hospitalId     String   @db.Uuid
+  labOrderId     String   @db.Uuid
+  enteredById    String?  @db.Uuid
+  value          String
+  unit           String
+  referenceRange String
+  createdAt      DateTime @default(now())
+
+  labOrder LabOrder @relation(fields: [labOrderId], references: [id], onDelete: Restrict)
+
+  @@index([labOrderId])
 }

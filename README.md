@@ -154,8 +154,14 @@ Base path `/api`. All responses are JSON and `Cache-Control: no-store`. Errors l
 | `POST /admin/registrations/:id/approve` `{role,departmentId}` | ADMIN | Approve; the admin confirms or changes the role (never ADMIN) and picks a department. |
 | `POST /admin/registrations/:id/reject` | ADMIN | Reject. |
 | `GET /admin/staff` | ADMIN | Approved non-admin staff of the admin's hospital. |
+| `GET /admin/patients`, `GET /admin/patients/:id` | ADMIN | Patients of the admin's hospital: demographics, department, status and assigned staff. Never clinical data. |
+| `POST /admin/patients` `{name,dateOfBirth,sex,phone,departmentId,...}` | ADMIN | Registers a patient in a CLINICAL department of the admin's hospital. The server sets hospital, status and record number (MRN). |
+| `GET /admin/patients/:id/assignable-staff` | ADMIN | Doctors and nurses of the patient's department that are not assigned yet. |
+| `POST /admin/patients/:id/assignments` `{userId}` | ADMIN | Assigns an approved doctor or nurse of the patient's own department. |
+| `DELETE /admin/patients/:id/assignments/:assignmentId` | ADMIN | Ends an assignment (the row is kept). |
+| `POST /admin/patients/:id/discharge` | ADMIN | Discharges the patient and ends all active assignments. |
 
-React pages: `/register`, `/register/complete`, `/login`, `/home`, `/admin/registrations`, `/admin/staff`.
+React pages: `/register`, `/register/complete`, `/login`, `/home`, `/admin/registrations`, `/admin/staff`, `/admin/patients`, `/admin/patients/:id`.
 
 ## Security decisions
 
@@ -207,7 +213,25 @@ React pages: `/register`, `/register/complete`, `/login`, `/home`, `/admin/regis
   zod validation on every body and parameter, generic 500 errors. Passwords and tokens are never logged.
 - **No secrets in code.** Configuration is validated at startup; errors name the variable, never its value.
 
+## Patients and assignments (module B, step 1)
+
+- Each department has a `kind`: CLINICAL, PHARMACY, LABORATORY or RECEPTION. A patient belongs to one CLINICAL
+  department. The seed creates Cardiology and Neurology (clinical), Pharmacy, Laboratory and Reception.
+- Only doctors and nurses are assigned to patients, and only to patients of their own department. Assignments are
+  never deleted: ending one (or discharging the patient) sets `endedAt`. The database allows one active assignment
+  per patient and staff member (a partial unique index written by hand in the migration), and a discharge locks the
+  patient row so an assignment cannot sneak in at the same moment.
+- The clinical tables (allergies, vitals, notes, prescriptions, lab orders and results) exist and are filled by the
+  seed only. No admin route reads them; the admin API selects demographics, department and assignments.
+- `npm run db:seed` also creates four synthetic patients with clinical data. It creates a patient only if its
+  record number is free, so running it twice changes nothing.
+- Access rules for clinical data (step 2) and the audit log (step 3) are not built yet.
+
 ## Known limitations
+
+- **No emergency (break-glass) access.** Access to a patient is strictly deny by default. If a patient needs urgent
+  care from staff who are not assigned, an admin must assign them first. An override that is always logged could
+  be added later.
 
 - **Email one-time codes are a weaker second step than an authenticator app.** Someone who knows the password
   and can read the user's mailbox gets in, and a code can be phished by a fake login page. Use a mailbox with its

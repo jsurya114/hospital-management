@@ -88,9 +88,14 @@ export async function resetDb() {
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
 }
 
+// A department is given as a name (CLINICAL) or as { name, kind }.
 export async function createHospital(code, departments = ['Cardiology', 'Pharmacy']) {
   const hospital = await prisma.hospital.create({
-    data: { hospitalCode: code, name: `Hospital ${code}`, departments: { create: departments.map((name) => ({ name })) } },
+    data: {
+      hospitalCode: code,
+      name: `Hospital ${code}`,
+      departments: { create: departments.map((d) => (typeof d === 'string' ? { name: d } : d)) },
+    },
     include: { departments: true },
   });
   return hospital;

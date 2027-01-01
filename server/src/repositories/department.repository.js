@@ -3,7 +3,7 @@ import { prisma } from '../config/prisma.js';
 export function findDepartmentsByHospital(hospitalId) {
   return prisma.department.findMany({
     where: { hospitalId },
-    select: { id: true, name: true },
+    select: { id: true, name: true, kind: true },
     orderBy: { name: 'asc' },
   });
 }
@@ -12,6 +12,6 @@ export function findDepartmentsByHospital(hospitalId) {
 export function findDepartmentInHospital(departmentId, hospitalId) {
   return prisma.department.findFirst({
     where: { id: departmentId, hospitalId },
-    select: { id: true },
+    select: { id: true, kind: true },
   });
 }

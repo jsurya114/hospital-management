@@ -116,7 +116,7 @@ export async function authRequest(path, options) {
   }
 
   if (!res.ok) throw await readError(res);
-  return res.json();
+  return res.status === 204 ? null : res.json(); // 204 has no body
 }
 
 // Throws if the server could not end the session, so the UI never claims "logged out" falsely.
