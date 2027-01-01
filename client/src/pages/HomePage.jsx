@@ -16,6 +16,11 @@ export default function HomePage() {
           <div><dt>Department</dt><dd>{user.department ?? 'Not assigned'}</dd></div>
         </dl>
       </Card>
+      {user.role !== 'ADMIN' && (
+        <Card className="card-full" title="Patients" headingLevel={2}>
+          <Link to="/patients" className="btn btn-secondary">Open patient list</Link>
+        </Card>
+      )}
       {user.role === 'ADMIN' && (
         <Card className="card-full" title="Administration" headingLevel={2}>
           <div className="row">

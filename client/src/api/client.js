@@ -71,7 +71,8 @@ export function refreshAccessToken() {
   return refreshPromise;
 }
 
-async function send(path, { method = 'GET', body } = {}, token) {
+// `purpose` is the reason the user chose for touching patient data; the server checks it on every patient request.
+async function send(path, { method = 'GET', body, purpose } = {}, token) {
   try {
     return await fetch(`${API}${path}`, {
       method,
@@ -79,6 +80,7 @@ async function send(path, { method = 'GET', body } = {}, token) {
       headers: {
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(purpose ? { 'X-Purpose': purpose } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
     });

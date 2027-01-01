@@ -8,6 +8,8 @@ import AdminRegistrationsPage from './pages/AdminRegistrationsPage.jsx';
 import AdminStaffPage from './pages/AdminStaffPage.jsx';
 import AdminPatientsPage from './pages/AdminPatientsPage.jsx';
 import AdminPatientPage from './pages/AdminPatientPage.jsx';
+import PatientsPage from './pages/PatientsPage.jsx';
+import PatientRecordPage from './pages/PatientRecordPage.jsx';
 
 export default function App() {
   return (
@@ -23,6 +25,8 @@ export default function App() {
       <Route path="/admin/staff" element={<ProtectedRoute role="ADMIN"><AdminStaffPage /></ProtectedRoute>} />
       <Route path="/admin/patients" element={<ProtectedRoute role="ADMIN"><AdminPatientsPage /></ProtectedRoute>} />
       <Route path="/admin/patients/:id" element={<ProtectedRoute role="ADMIN"><AdminPatientPage /></ProtectedRoute>} />
+      <Route path="/patients" element={<ProtectedRoute><PatientsPage /></ProtectedRoute>} />
+      <Route path="/patients/:id" element={<ProtectedRoute><PatientRecordPage /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   );

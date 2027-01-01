@@ -73,7 +73,7 @@ export function findSessionWithUser(sessionId) {
       expiresAt: true,
       user: {
         select: {
-          id: true, hospitalId: true, name: true, email: true, role: true, status: true,
+          id: true, hospitalId: true, name: true, email: true, role: true, status: true, departmentId: true,
           department: { select: { name: true } },
         },
       },

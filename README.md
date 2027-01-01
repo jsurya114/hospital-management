@@ -160,8 +160,12 @@ Base path `/api`. All responses are JSON and `Cache-Control: no-store`. Errors l
 | `POST /admin/patients/:id/assignments` `{userId}` | ADMIN | Assigns an approved doctor or nurse of the patient's own department. |
 | `DELETE /admin/patients/:id/assignments/:assignmentId` | ADMIN | Ends an assignment (the row is kept). |
 | `POST /admin/patients/:id/discharge` | ADMIN | Discharges the patient and ends all active assignments. |
+| `GET /patients/purposes` | logged in | The purposes the caller's role may choose. No patient data. |
+| `GET /patients`, `GET /patients/:id` (+ `X-Purpose`) | clinical staff | Patients the caller may open, and one record limited to the caller's role. |
+| `POST /patients/:id/notes`, `/vitals`, `/prescriptions`, `/lab-orders` | by role | Add clinical entries (see the table above). |
+| `POST /patients/:id/prescriptions/:rxId/dispense`, `POST /patients/:id/lab-orders/:orderId/results` | pharmacist, lab chemist | Finish open work. |
 
-React pages: `/register`, `/register/complete`, `/login`, `/home`, `/admin/registrations`, `/admin/staff`, `/admin/patients`, `/admin/patients/:id`.
+React pages: `/register`, `/register/complete`, `/login`, `/home`, `/admin/registrations`, `/admin/staff`, `/admin/patients`, `/admin/patients/:id`, `/patients`, `/patients/:id`.
 
 ## Security decisions
 
@@ -225,7 +229,37 @@ React pages: `/register`, `/register/complete`, `/login`, `/home`, `/admin/regis
   seed only. No admin route reads them; the admin API selects demographics, department and assignments.
 - `npm run db:seed` also creates four synthetic patients with clinical data. It creates a patient only if its
   record number is free, so running it twice changes nothing.
-- Access rules for clinical data (step 2) and the audit log (step 3) are not built yet.
+
+## Access to patient records (module C)
+
+Every request under `/api/patients` goes through one guard (`middleware/patientAccess.js`, rules in
+`config/access.js`, decision in `services/access.service.js`). **Deny by default:** a request is allowed only when
+all of these hold, read from the database on every request:
+
+1. **Hospital:** the patient belongs to the user's hospital (another hospital's patient looks like a missing one).
+2. **Role:** the role may do this action. ADMIN has no clinical access at all.
+3. **Purpose:** the caller sends the purpose in the `X-Purpose` header and it must be one of the role's purposes.
+4. **Department:** the user's department is of the kind the role needs (CLINICAL, PHARMACY, LABORATORY, RECEPTION).
+5. **Relationship and status:** the patient is admitted, and the role has its link to the patient:
+
+| Role | Purpose | Link to the patient | Sees | May add or change |
+| --- | --- | --- | --- | --- |
+| DOCTOR | TREATMENT | active assignment, same department | all clinical data | notes, prescriptions, lab orders |
+| NURSE | TREATMENT | active assignment, same department | vitals, care notes, medications | vitals, care notes |
+| PHARMACIST | MEDICATION_REVIEW | a PENDING prescription | prescriptions, allergies | mark a prescription DISPENSED |
+| LAB_CHEMIST | LAB_WORK | an ORDERED lab order | lab orders and results | add a result (order becomes COMPLETED) |
+| RECEPTIONIST | REGISTRATION | any admitted patient of the hospital | name, contact, admission | nothing |
+
+- Each role has its own explicit list of returned fields (`repositories/clinical.repository.js`); a field that is
+  not listed is never returned.
+- Every refusal is the same `403 ACCESS_DENIED`, whatever the reason, so the answer does not reveal whether a
+  patient exists. The access check runs before the body is validated, so a refused person learns nothing from
+  validation errors. The real reason is kept for the audit log.
+- Pharmacist and lab access ends when no open work remains (the last prescription is dispensed, the last ordered
+  test has a result). Doctor and nurse access ends when the assignment ends or the patient is discharged.
+- The guard decides, then the action runs a moment later: an assignment ended in between could still allow one
+  last action (milliseconds). Dispensing and adding a result are single atomic updates, so they cannot happen twice.
+- A role can have only one purpose for now. The check still runs, so adding purposes later needs no new code path.
 
 ## Known limitations
 
