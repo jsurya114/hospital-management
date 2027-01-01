@@ -302,7 +302,7 @@ test('the admin sees newest entries first, with names and record numbers but no 
   assert.ok(newest.seq > older.seq);
   assert.equal(older.user.name, 'Test User');
   assert.equal(older.patient.mrn, patient.mrn);
-  assert.deepEqual(Object.keys(older).sort(), ['action', 'createdAt', 'ipAddress', 'patient', 'patientId', 'purpose', 'reason', 'result', 'seq', 'user', 'userRole']);
+  assert.deepEqual(Object.keys(older).sort(), ['action', 'createdAt', 'detail', 'ipAddress', 'patient', 'patientId', 'purpose', 'reason', 'result', 'seq', 'targetUser', 'user', 'userRole']);
   assert.ok(!JSON.stringify(res.body).includes('hash'));
   assert.ok(!JSON.stringify(res.body).includes(doctor.email.replace('@', '@x')), 'no password hash or secrets');
   assert.ok(!JSON.stringify(res.body).includes('passwordHash'));

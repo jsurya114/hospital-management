@@ -100,7 +100,7 @@ export default function AdminAuditPage() {
         <Card className="card-full">
           <Table caption="Audit log">
             <thead>
-              <tr><th>No.</th><th>Time</th><th>User</th><th>Patient</th><th>Action</th><th>Purpose</th><th>Result</th><th>Reason</th></tr>
+              <tr><th>No.</th><th>Time</th><th>User</th><th>About</th><th>Action</th><th>Purpose</th><th>Result</th><th>Reason</th></tr>
             </thead>
             <tbody>
               {entries.map((e) => (
@@ -108,7 +108,9 @@ export default function AdminAuditPage() {
                   <td data-label="No.">{e.seq}</td>
                   <td data-label="Time">{new Date(e.createdAt).toLocaleString()}</td>
                   <td data-label="User">{e.user.name} ({e.userRole.replace('_', ' ').toLowerCase()})</td>
-                  <td data-label="Patient">{e.patient ? `${e.patient.name} (${e.patient.mrn})` : (e.patientId ?? '-')}</td>
+                  <td data-label="About">
+                    {[e.patient ? `${e.patient.name} (${e.patient.mrn})` : e.patientId, e.targetUser?.name, e.detail].filter(Boolean).join(' · ') || '-'}
+                  </td>
                   <td data-label="Action">{e.action.replaceAll('_', ' ').toLowerCase()}</td>
                   <td data-label="Purpose">{e.purpose ? e.purpose.replace('_', ' ').toLowerCase() : '-'}</td>
                   <td data-label="Result"><Badge tone={e.result === 'ALLOWED' ? 'success' : 'danger'}>{e.result.toLowerCase()}</Badge></td>

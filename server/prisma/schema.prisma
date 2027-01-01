@@ -400,20 +400,22 @@ enum AuditResult {
 // refuses UPDATE and DELETE. Each hospital has its own hash chain: `hash` is an HMAC over this row and `prevHash`,
 // and `prevHash` is the `hash` of the row with seq - 1 (64 zeros for the first row).
 model AuditLog {
-  id         String      @id @default(uuid()) @db.Uuid
-  hospitalId String      @db.Uuid
-  seq        Int // 1, 2, 3 ... per hospital, no gaps
-  createdAt  DateTime
-  userId     String      @db.Uuid
-  userRole   Role
-  patientId  String?     @db.Uuid // the id that was asked for; no foreign key, so a refused id is kept too
-  action     String
-  purpose    String? // only a known purpose is stored; anything else is stored as empty (the reason says so)
-  result     AuditResult
-  reason     String
-  ipAddress  String?
-  prevHash   String
-  hash       String
+  id           String      @id @default(uuid()) @db.Uuid
+  hospitalId   String      @db.Uuid
+  seq          Int // 1, 2, 3 ... per hospital, no gaps
+  createdAt    DateTime
+  userId       String      @db.Uuid
+  userRole     Role
+  patientId    String?     @db.Uuid // the id that was asked for; no foreign key, so a refused id is kept too
+  targetUserId String?     @db.Uuid // the staff member an admin action was about; no foreign key, so a refused (unknown) id is kept too
+  detail       String? // short facts about an admin action, for example "role=NURSE; department=Cardiology"
+  action       String
+  purpose      String? // only a known purpose is stored; anything else is stored as empty (the reason says so)
+  result       AuditResult
+  reason       String
+  ipAddress    String?
+  prevHash     String
+  hash         String
 
   hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
   user     User     @relation(fields: [userId], references: [id], onDelete: Restrict)

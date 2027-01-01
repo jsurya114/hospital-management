@@ -21,9 +21,10 @@ export function findPendingUsers(hospitalId) {
 
 // One atomic update: it only matches a PENDING, verified user of this hospital (never an admin).
 // `assignment` is { role, departmentId } when approving, and empty when rejecting.
+// `db` is a transaction when the caller wants the change and its audit entry saved together.
 // Returns true if a user was changed. Missing, other-hospital and already-reviewed users all give false.
-export async function reviewPendingUser({ userId, hospitalId, reviewerId, status, assignment = {} }) {
-  const result = await prisma.user.updateMany({
+export async function reviewPendingUser({ userId, hospitalId, reviewerId, status, assignment = {} }, db = prisma) {
+  const result = await db.user.updateMany({
     where: {
       id: userId,
       hospitalId,

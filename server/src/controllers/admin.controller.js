@@ -25,7 +25,7 @@ export async function getDepartments(req, res, next) {
 export async function approve(req, res, next) {
   try {
     const { role, departmentId } = req.body;
-    res.json(await approveRegistration({ admin: req.user, userId: req.params.id, role, departmentId }));
+    res.json(await approveRegistration({ admin: req.user, ip: req.ip, userId: req.params.id, role, departmentId }));
   } catch (err) {
     next(err);
   }
@@ -33,7 +33,7 @@ export async function approve(req, res, next) {
 
 export async function reject(req, res, next) {
   try {
-    res.json(await rejectRegistration({ admin: req.user, userId: req.params.id }));
+    res.json(await rejectRegistration({ admin: req.user, ip: req.ip, userId: req.params.id }));
   } catch (err) {
     next(err);
   }

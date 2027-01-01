@@ -60,15 +60,19 @@ export default function PatientRecordPage() {
   const [patient, setPatient] = useState(null); // null = still loading
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
+  const [closed, setClosed] = useState(false); // the server has closed access to this patient
 
   const load = useCallback(async () => {
     if (!purpose) return;
     setPatient((await authRequest(`/patients/${id}`, { purpose })).patient);
   }, [id, purpose]);
 
+  // A refusal is shown as "no access", not as an error box: it is the normal end when the last open item is done.
+  const fail = useCallback((err) => (err.code === 'ACCESS_DENIED' ? setClosed(true) : setError(err)), []);
+
   useEffect(() => {
-    load().catch(setError);
-  }, [load]);
+    load().catch(fail);
+  }, [load, fail]);
 
   // Sends one change, then reloads. Returns true when it worked.
   async function send(path, body, doneText) {
@@ -77,16 +81,13 @@ export default function PatientRecordPage() {
     try {
       await authRequest(`/patients/${id}${path}`, { method: 'POST', body, purpose });
       setNotice(doneText);
-      await load();
-      return true;
     } catch (err) {
-      setError(err);
+      fail(err);
       return false;
     }
+    await load().catch(fail);
+    return true;
   }
-
-  // After the last open item is finished the server closes access; show that instead of a stale page.
-  const closed = error?.code === 'ACCESS_DENIED';
 
   return (
     <AppLayout title={patient?.name ?? 'Patient'} description={purpose ? `Purpose: ${purpose.replace('_', ' ').toLowerCase()}` : undefined} back>

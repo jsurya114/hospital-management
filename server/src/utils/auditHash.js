@@ -11,6 +11,9 @@ function sealedFields(e) {
   return JSON.stringify([
     id(e.hospitalId), e.seq, e.prevHash, new Date(e.createdAt).toISOString(), id(e.userId), e.userRole,
     id(e.patientId), e.action, e.purpose ?? null, e.result, e.reason, e.ipAddress ?? null,
+    // Added later, and only present when set, so entries written before they existed keep their original seal.
+    ...(e.targetUserId ? [['target', id(e.targetUserId)]] : []),
+    ...(e.detail ? [['detail', e.detail]] : []),
   ]);
 }
 

@@ -266,7 +266,14 @@ all of these hold, read from the database on every request:
 
 ## Audit log (module D)
 
-- **What is recorded:** every request to `/api/patients` (list, view, each kind of add, dispense, add result), allowed
+- **Admin actions are recorded too:** approve, reject, create patient, assign, unassign and discharge. Each one
+  runs in a single database transaction together with its audit entry, so **either both are saved or neither is**:
+  if the entry cannot be written, the action does not happen (`503 AUDIT_UNAVAILABLE`). An action that is refused
+  (for example another hospital's patient, a duplicate assignment, a wrong department) changes nothing and is
+  recorded as `DENIED` with the real reason. The entry names the admin, the patient and the staff member concerned
+  (`targetUserId`) and a short `detail` such as `role=NURSE; department=Cardiology`. Both are sealed in the hash.
+  Requests that fail input validation (400) or come from a non-admin (403) never reach the action and leave no entry.
+- **What is recorded for patient records:** every request to `/api/patients` (list, view, each kind of add, dispense, add result), allowed
   or denied: user, role, hospital, the patient id that was asked for, time, action, purpose, result, the real
   reason for a denial, and the IP address. No clinical text is ever stored. The purpose header is stored only if it is
   one of the known purposes. An admin reading or verifying the log is recorded too.
@@ -283,7 +290,7 @@ all of these hold, read from the database on every request:
 - **Verify:** `GET /admin/audit/verify` walks the whole chain and reports the first entry that was changed, is
   missing, or has a broken link. The "Audit log" page shows it with a button.
 - **Not covered:** requests without a valid login (401) are not recorded, because there is no user to name. The
-  log covers patient-record requests only, not admin actions such as registering a patient or assigning staff.
+  log covers patient-record requests and the six admin actions above, not other reads such as the admin's patient list.
   Removing the **newest** entries cannot be detected, because nothing later points back at them (keep copies of the
   latest entry number and hash somewhere else if that matters). Someone with both the database and the key can
   rebuild the whole chain. The table's owner or a database superuser can drop the triggers; running the application under a database role that only has SELECT and INSERT on `AuditLog` would close that gap (not set up here). Ids in the log are kept in lower case so that the seal is the same however a caller writes an id.

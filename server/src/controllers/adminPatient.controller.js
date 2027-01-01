@@ -4,7 +4,7 @@ import {
 
 export async function createPatient(req, res, next) {
   try {
-    res.status(201).json({ patient: await registerPatient({ admin: req.user, data: req.body }) });
+    res.status(201).json({ patient: await registerPatient({ admin: req.user, ip: req.ip, data: req.body }) });
   } catch (err) {
     next(err);
   }
@@ -36,7 +36,7 @@ export async function listAssignable(req, res, next) {
 
 export async function assign(req, res, next) {
   try {
-    const assignment = await assignToPatient({ admin: req.user, patientId: req.params.id, userId: req.body.userId });
+    const assignment = await assignToPatient({ admin: req.user, ip: req.ip, patientId: req.params.id, userId: req.body.userId });
     res.status(201).json({ assignment });
   } catch (err) {
     next(err);
@@ -45,7 +45,7 @@ export async function assign(req, res, next) {
 
 export async function unassign(req, res, next) {
   try {
-    await removeAssignment({ admin: req.user, patientId: req.params.id, assignmentId: req.params.assignmentId });
+    await removeAssignment({ admin: req.user, ip: req.ip, patientId: req.params.id, assignmentId: req.params.assignmentId });
     res.status(204).end();
   } catch (err) {
     next(err);
@@ -54,7 +54,7 @@ export async function unassign(req, res, next) {
 
 export async function dischargePatient(req, res, next) {
   try {
-    await discharge({ admin: req.user, patientId: req.params.id });
+    await discharge({ admin: req.user, ip: req.ip, patientId: req.params.id });
     res.status(204).end();
   } catch (err) {
     next(err);

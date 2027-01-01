@@ -9,9 +9,9 @@ export function findDepartmentsByHospital(hospitalId) {
 }
 
 // Matches only if the department belongs to this hospital.
-export function findDepartmentInHospital(departmentId, hospitalId) {
-  return prisma.department.findFirst({
+export function findDepartmentInHospital(departmentId, hospitalId, db = prisma) {
+  return db.department.findFirst({
     where: { id: departmentId, hospitalId },
-    select: { id: true, kind: true },
+    select: { id: true, name: true, kind: true },
   });
 }

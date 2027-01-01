@@ -1,4 +1,5 @@
 import { AppError } from '../utils/AppError.js';
+import { performAudited } from './adminAction.service.js';
 import { findDepartmentInHospital } from '../repositories/department.repository.js';
 import {
   createPatient, listPatients, findPatientWithAssignments, findAssignableStaff, findPatientDepartment,
@@ -7,14 +8,23 @@ import {
 
 const notFound = (what) => new AppError(404, `${what} not found`, 'NOT_FOUND');
 
-export async function registerPatient({ admin, data }) {
-  // hospitalId always comes from the logged-in admin. Another hospital's department looks like a missing one.
-  const department = await findDepartmentInHospital(data.departmentId, admin.hospitalId);
-  if (!department) throw notFound('Department');
-  if (department.kind !== 'CLINICAL') {
-    throw new AppError(400, 'A patient must belong to a clinical department', 'DEPARTMENT_NOT_CLINICAL');
+// A clash of the random record number (Prisma P2002) repeats the whole transaction, including its audit entry.
+export async function registerPatient({ admin, ip, data }) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await performAudited({ admin, ip, action: 'CREATE_PATIENT' }, async (tx) => {
+        // hospitalId always comes from the logged-in admin. Another hospital's department looks like a missing one.
+        const department = await findDepartmentInHospital(data.departmentId, admin.hospitalId, tx);
+        if (!department) return { reason: 'DEPARTMENT_NOT_FOUND' };
+        if (department.kind !== 'CLINICAL') return { reason: 'DEPARTMENT_NOT_CLINICAL' };
+        const patient = await createPatient(tx, { hospitalId: admin.hospitalId, createdById: admin.id, data });
+        return { reason: 'DONE', value: patient, patientId: patient.id, detail: `department=${department.name}` };
+      });
+    } catch (err) {
+      if (err.code !== 'P2002') throw err;
+    }
   }
-  return createPatient({ hospitalId: admin.hospitalId, createdById: admin.id, data });
+  throw new Error('Could not create a unique MRN');
 }
 
 export const getPatients = (admin) => listPatients(admin.hospitalId);
@@ -31,30 +41,26 @@ export async function getAssignableStaff({ admin, patientId }) {
   return findAssignableStaff(admin.hospitalId, patient);
 }
 
-export async function assignToPatient({ admin, patientId, userId }) {
-  const result = await assignStaff({ hospitalId: admin.hospitalId, patientId, userId, adminId: admin.id });
-  switch (result) {
-    case 'NO_PATIENT': throw notFound('Patient');
-    case 'NO_USER': throw notFound('Staff member'); // unknown, other hospital, not approved, or not a doctor/nurse
-    case 'DISCHARGED': throw new AppError(409, 'This patient has been discharged', 'PATIENT_DISCHARGED');
-    case 'WRONG_DEPARTMENT':
-      throw new AppError(400, "Staff can only be assigned to patients in their own department", 'DEPARTMENT_MISMATCH');
-    case 'ALREADY': throw new AppError(409, 'Already assigned to this patient', 'ALREADY_ASSIGNED');
-    default: return result;
-  }
+export function assignToPatient({ admin, ip, patientId, userId }) {
+  return performAudited({ admin, ip, action: 'ASSIGN_STAFF' }, async (tx) => {
+    const base = { patientId, targetUserId: userId };
+    const result = await assignStaff(tx, { hospitalId: admin.hospitalId, patientId, userId, adminId: admin.id });
+    if (result.refused) return { ...base, reason: result.refused };
+    return { ...base, reason: 'DONE', value: result.assignment };
+  });
 }
 
-export async function removeAssignment({ admin, patientId, assignmentId }) {
-  const ended = await endAssignment({ hospitalId: admin.hospitalId, patientId, assignmentId, adminId: admin.id });
-  if (!ended) throw notFound('Assignment');
+export function removeAssignment({ admin, ip, patientId, assignmentId }) {
+  return performAudited({ admin, ip, action: 'UNASSIGN_STAFF' }, async (tx) => {
+    const ended = await endAssignment(tx, { hospitalId: admin.hospitalId, patientId, assignmentId, adminId: admin.id });
+    if (!ended) return { patientId, reason: 'ASSIGNMENT_NOT_FOUND', detail: `assignment=${assignmentId}` };
+    return { patientId, targetUserId: ended.userId, reason: 'DONE', detail: `assignment=${assignmentId}` };
+  });
 }
 
-export async function discharge({ admin, patientId }) {
-  const done = await dischargePatient({ hospitalId: admin.hospitalId, patientId });
-  if (!done) {
-    // Tell "no such patient" apart from "already discharged", without leaking other hospitals.
-    const patient = await findPatientDepartment(admin.hospitalId, patientId);
-    if (!patient) throw notFound('Patient');
-    throw new AppError(409, 'This patient has already been discharged', 'PATIENT_DISCHARGED');
-  }
+export function discharge({ admin, ip, patientId }) {
+  return performAudited({ admin, ip, action: 'DISCHARGE_PATIENT' }, async (tx) => {
+    const reason = await dischargePatient(tx, { hospitalId: admin.hospitalId, patientId });
+    return { patientId, reason };
+  });
 }
