@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { publicRequest } from '../api/client.js';
 import { ErrorMessage } from './Message.jsx';
 import Alert from './ui/Alert.jsx';
@@ -20,6 +20,7 @@ export default function OtpForm({ challenge, onSuccess, onRestart, onCancel }) {
   const [resending, setResending] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
+  const inputRef = useRef(null);
   const [wait, setWait] = useState(RESEND_WAIT_SECONDS); // seconds until "Resend" works
 
   // Counts the resend wait down once a second. It restarts whenever a new code is sent.
@@ -46,6 +47,7 @@ export default function OtpForm({ challenge, onSuccess, onRestart, onCancel }) {
         setTriesLeft((n) => Math.max(0, n - 1));
         setError({ message: 'Invalid code.' });
         setCode('');
+        inputRef.current?.focus(); // ready to type the next try
       } else {
         setError(err);
       }
@@ -93,6 +95,7 @@ export default function OtpForm({ challenge, onSuccess, onRestart, onCancel }) {
         <Input
           label="Login code"
           hint={`${triesLeft} ${triesLeft === 1 ? 'try' : 'tries'} left`}
+          ref={inputRef}
           className="code-input"
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
