@@ -1,8 +1,13 @@
 import { useCallback, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
-import Layout from '../components/Layout.jsx';
+import AuthShell from '../components/AuthShell.jsx';
 import { ErrorMessage } from '../components/Message.jsx';
+import Alert from '../components/ui/Alert.jsx';
+import Button from '../components/ui/Button.jsx';
+import Input from '../components/ui/Input.jsx';
+import Loader from '../components/ui/Loader.jsx';
+import PasswordInput from '../components/ui/PasswordInput.jsx';
 import MfaCodeForm from '../components/MfaCodeForm.jsx';
 import MfaSetup from '../components/MfaSetup.jsx';
 import RecoveryCodes from '../components/RecoveryCodes.jsx';
@@ -27,7 +32,7 @@ export default function LoginPage() {
     setBusy(false);
   }, []);
 
-  if (status === 'loading') return <p className="message">Loading...</p>;
+  if (status === 'loading') return <main className="auth-page"><Loader text="Checking your session..." /></main>;
   if (user) return <Navigate to="/home" replace />;
 
   const goHome = () => navigate(location.state?.from ?? '/home', { replace: true });
@@ -53,55 +58,63 @@ export default function LoginPage() {
 
   if (setupResult) {
     return (
-      <Layout title="Save your recovery codes">
+      <AuthShell title="Save your recovery codes" wide>
         <RecoveryCodes codes={setupResult.recoveryCodes} onContinue={() => finish(setupResult)} />
-      </Layout>
+      </AuthShell>
     );
   }
 
   if (challenge?.mfaStatus === 'SETUP_REQUIRED') {
     return (
-      <Layout title="Set up two-step sign-in">
+      <AuthShell title="Set up two-step sign-in">
         <MfaSetup
           mfaToken={challenge.mfaToken}
           onDone={setSetupResult}
           onExpired={backToPassword}
           onCancel={() => backToPassword()}
         />
-      </Layout>
+      </AuthShell>
     );
   }
 
   if (challenge?.mfaStatus === 'CODE_REQUIRED') {
     return (
-      <Layout title="Two-step sign-in">
+      <AuthShell title="Two-step sign-in">
         <MfaCodeForm
           mfaToken={challenge.mfaToken}
           onSuccess={finish}
           onExpired={backToPassword}
           onCancel={() => backToPassword()}
         />
-      </Layout>
+      </AuthShell>
     );
   }
 
   return (
-    <Layout title="Log in">
+    <AuthShell title="Log in">
       <form onSubmit={handlePassword}>
-        <label>
-          Email
-          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required autoComplete="username" />
-        </label>
-        <label>
-          Password
-          <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="current-password" />
-        </label>
-        <button type="submit" disabled={busy}>{busy ? 'Checking...' : 'Continue'}</button>
+        {notice && <Alert variant="warning">{notice}</Alert>}
+        {restoreError && <Alert variant="error">{restoreError}</Alert>}
+        <Input
+          label="Email"
+          type="email"
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          required
+          autoComplete="username"
+          autoFocus
+        />
+        <PasswordInput
+          label="Password"
+          value={form.password}
+          onChange={(e) => setForm({ ...form, password: e.target.value })}
+          required
+          autoComplete="current-password"
+        />
+        <ErrorMessage error={error} />
+        <Button type="submit" full busy={busy} busyText="Checking...">Continue</Button>
       </form>
-      {notice && <p className="error" role="alert">{notice}</p>}
-      <ErrorMessage error={error} />
-      {restoreError && <p className="error">{restoreError}</p>}
-      <p><Link to="/register">Register</Link></p>
-    </Layout>
+      <p className="footer-note">New here? <Link to="/register">Register with your work email</Link></p>
+    </AuthShell>
   );
 }

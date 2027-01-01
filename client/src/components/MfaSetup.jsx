@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { publicRequest } from '../api/client.js';
 import { ErrorMessage } from './Message.jsx';
+import Button from './ui/Button.jsx';
+import Input from './ui/Input.jsx';
+import Loader from './ui/Loader.jsx';
 
 // First login: show a QR code. MFA is switched on only after one valid code.
 export default function MfaSetup({ mfaToken, onDone, onExpired, onCancel }) {
@@ -39,37 +42,47 @@ export default function MfaSetup({ mfaToken, onDone, onExpired, onCancel }) {
 
   return (
     <>
-      <p>Two-step sign-in is required. Set it up now:</p>
-      <ol>
-        <li>Open an authenticator app (for example Google Authenticator or Authy).</li>
-        <li>Scan this QR code, or type the key by hand.</li>
+      <p className="lead">Two-step sign-in is required for every account. It takes about a minute.</p>
+      <ol className="steps">
+        <li>Open an authenticator app on your phone.</li>
+        <li>Scan the QR code, or type the key by hand.</li>
         <li>Enter the 6-digit code the app shows.</li>
       </ol>
-      {!setup && !error && <p className="message">Loading...</p>}
+      {!setup && !error && <Loader text="Preparing your QR code..." />}
       {setup && (
         <>
-          <img className="qr" src={setup.qrCode} alt="QR code for your authenticator app" width="200" height="200" />
-          <p>Key for manual entry: <code>{setup.secret}</code></p>
+          <div className="qr-box">
+            <img src={setup.qrCode} alt="QR code for your authenticator app" width="192" height="192" />
+          </div>
+          <p className="hint">Can't scan? Enter this key in your app:</p>
+          <p className="secret" aria-label={`Setup key ${setup.secret}`}>
+            {[0, 16].map((start) => (
+              <span key={start}>{setup.secret.slice(start, start + 16).match(/.{1,4}/g)?.join(' ')}</span>
+            ))}
+          </p>
           <form onSubmit={handleSubmit}>
-            <label>
-              6-digit code
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                required
-                autoFocus
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                maxLength={6}
-              />
-            </label>
-            <button type="submit" disabled={busy}>{busy ? 'Checking...' : 'Turn on two-step sign-in'}</button>
+            <Input
+              label="6-digit code"
+              className="code-input"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              required
+              autoFocus
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              title="6 digits"
+            />
+            <ErrorMessage error={error} />
+            <Button type="submit" full busy={busy} busyText="Checking...">Turn on two-step sign-in</Button>
           </form>
         </>
       )}
-      <ErrorMessage error={error} />
-      <p><button type="button" className="link" onClick={onCancel}>Use a different account</button></p>
+      {!setup && <ErrorMessage error={error} />}
+      <div className="links">
+        <Button variant="link" onClick={onCancel} disabled={busy}>Use a different account</Button>
+      </div>
     </>
   );
 }
