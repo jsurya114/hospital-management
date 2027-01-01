@@ -37,13 +37,13 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  // Step 1: a correct password only returns an MFA challenge ({ mfaToken, mfaStatus }). No tokens yet.
+  // Step 1: a correct password only emails a code and returns a challenge. No tokens yet.
   const login = useCallback(
     (email, password) => publicRequest('/auth/login', { method: 'POST', body: { email, password } }),
     [],
   );
 
-  // Step 2: called after the MFA code was accepted. Only now do we hold an access token.
+  // Step 2: called after the emailed code was accepted. Only now do we hold an access token.
   const completeLogin = useCallback((data) => {
     setAccessToken(data.accessToken);
     setUser(data.user);

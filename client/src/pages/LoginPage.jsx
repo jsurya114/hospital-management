@@ -8,11 +8,9 @@ import Button from '../components/ui/Button.jsx';
 import Input from '../components/ui/Input.jsx';
 import Loader from '../components/ui/Loader.jsx';
 import PasswordInput from '../components/ui/PasswordInput.jsx';
-import MfaCodeForm from '../components/MfaCodeForm.jsx';
-import MfaSetup from '../components/MfaSetup.jsx';
-import RecoveryCodes from '../components/RecoveryCodes.jsx';
+import OtpForm from '../components/OtpForm.jsx';
 
-// Login has up to four steps: password -> (MFA setup | MFA code) -> recovery codes (first time only).
+// Login has two steps: password, then the 6-digit code that was emailed.
 export default function LoginPage() {
   const { user, status, restoreError, login, completeLogin } = useAuth();
   const navigate = useNavigate();
@@ -21,12 +19,10 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
-  const [challenge, setChallenge] = useState(null); // { mfaToken, mfaStatus } after a correct password
-  const [setupResult, setSetupResult] = useState(null); // { accessToken, user, recoveryCodes } until codes are saved
+  const [challenge, setChallenge] = useState(null); // the server's answer after a correct password; no tokens yet
 
   const backToPassword = useCallback((message = '') => {
     setChallenge(null);
-    setSetupResult(null);
     setNotice(message);
     setForm((f) => ({ ...f, password: '' }));
     setBusy(false);
@@ -56,36 +52,10 @@ export default function LoginPage() {
     }
   }
 
-  if (setupResult) {
+  if (challenge) {
     return (
-      <AuthShell title="Save your recovery codes" wide>
-        <RecoveryCodes codes={setupResult.recoveryCodes} onContinue={() => finish(setupResult)} />
-      </AuthShell>
-    );
-  }
-
-  if (challenge?.mfaStatus === 'SETUP_REQUIRED') {
-    return (
-      <AuthShell title="Set up two-step sign-in">
-        <MfaSetup
-          mfaToken={challenge.mfaToken}
-          onDone={setSetupResult}
-          onExpired={backToPassword}
-          onCancel={() => backToPassword()}
-        />
-      </AuthShell>
-    );
-  }
-
-  if (challenge?.mfaStatus === 'CODE_REQUIRED') {
-    return (
-      <AuthShell title="Two-step sign-in">
-        <MfaCodeForm
-          mfaToken={challenge.mfaToken}
-          onSuccess={finish}
-          onExpired={backToPassword}
-          onCancel={() => backToPassword()}
-        />
+      <AuthShell title="Enter your login code">
+        <OtpForm challenge={challenge} onSuccess={finish} onRestart={backToPassword} onCancel={() => backToPassword()} />
       </AuthShell>
     );
   }

@@ -71,16 +71,21 @@ export function refreshAccessToken() {
   return refreshPromise;
 }
 
-function send(path, { method = 'GET', body } = {}, token) {
-  return fetch(`${API}${path}`, {
-    method,
-    credentials: 'include',
-    headers: {
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+async function send(path, { method = 'GET', body } = {}, token) {
+  try {
+    return await fetch(`${API}${path}`, {
+      method,
+      credentials: 'include',
+      headers: {
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // The browser's own text ("Failed to fetch") means nothing to a user.
+    throw new ApiError(0, 'NETWORK', 'Could not reach the server. Please try again.');
+  }
 }
 
 // Public routes (register, login): no token, no refresh.
