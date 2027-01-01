@@ -16,7 +16,9 @@ const isUuid = (v) => z.string().uuid().safeParse(v).success;
 export function guard(action) {
   return async (req, _res, next) => {
     const purposeSent = req.get('X-Purpose') ?? null;
-    const patientId = isUuid(req.params.id) ? req.params.id : null; // a malformed id is logged as "no patient"
+    // The database treats UUID letters in either case as the same id, so keep one spelling (lower case) for the
+    // decision, the log and the hash. A malformed id is logged as "no patient".
+    const patientId = isUuid(req.params.id) ? req.params.id.toLowerCase() : null;
 
     let decision;
     try {

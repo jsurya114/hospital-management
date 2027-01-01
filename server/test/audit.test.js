@@ -341,3 +341,20 @@ test('bad log queries are refused', async () => {
     assert.equal((await api('GET', `/admin/audit?${q}`, { token: tokens.admin })).status, 400, q);
   }
 });
+
+// ---------- review fixes ----------
+
+test('an id written in capital letters is logged and sealed the same way the database returns it', async () => {
+  const res = await call('doctor', 'GET', `/patients/${patient.id.toUpperCase()}`);
+  assert.equal(res.status, 200);
+  const [e] = await rows();
+  assert.equal(e.patientId, patient.id);
+  assert.equal((await verify()).body.valid, true, 'a capital-letter id must not make the chain look tampered with');
+});
+
+test('the database refuses to empty the audit table', async () => {
+  await seed(2);
+  await assert.rejects(prisma.$executeRawUnsafe('TRUNCATE "AuditLog"'), /cannot be changed or deleted/);
+  await assert.rejects(prisma.$executeRawUnsafe('TRUNCATE "Hospital" CASCADE'), /cannot be changed or deleted/);
+  assert.equal((await rows()).length, 2);
+});

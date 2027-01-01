@@ -4,10 +4,13 @@ import { env } from '../config/env.js';
 export const GENESIS_HASH = '0'.repeat(64);
 
 // The fields that are sealed, in a fixed order. A JSON array cannot be confused by a value that contains a separator.
+// Ids are sealed in lower case, which is how the database returns them, so the hash is the same when written and when checked.
+const id = (v) => (v == null ? null : String(v).toLowerCase());
+
 function sealedFields(e) {
   return JSON.stringify([
-    e.hospitalId, e.seq, e.prevHash, new Date(e.createdAt).toISOString(), e.userId, e.userRole,
-    e.patientId ?? null, e.action, e.purpose ?? null, e.result, e.reason, e.ipAddress ?? null,
+    id(e.hospitalId), e.seq, e.prevHash, new Date(e.createdAt).toISOString(), id(e.userId), e.userRole,
+    id(e.patientId), e.action, e.purpose ?? null, e.result, e.reason, e.ipAddress ?? null,
   ]);
 }
 

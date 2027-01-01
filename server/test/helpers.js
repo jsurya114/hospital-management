@@ -85,7 +85,13 @@ export async function resetDb() {
   const [{ db }] = await prisma.$queryRaw`SELECT current_database() AS db`;
   if (!db.endsWith('_test')) throw new Error(`Refusing to wipe "${db}": not a test database.`);
   const tables = await prisma.$queryRaw`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+  // The audit log refuses TRUNCATE on purpose; the test database switches that off just for the wipe.
+  await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" DISABLE TRIGGER "AuditLog_no_truncate"');
+  try {
+    await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" ENABLE TRIGGER "AuditLog_no_truncate"');
+  }
 }
 
 // A department is given as a name (CLINICAL) or as { name, kind }.

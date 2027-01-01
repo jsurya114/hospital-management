@@ -278,7 +278,7 @@ all of these hold, read from the database on every request:
   previous hash. Someone who edits the database can therefore not fix up the chain without the key.
 - **Safe under parallel requests:** adding an entry takes a per-hospital database lock, reads the last hash and
   inserts, in one transaction, so parallel requests line up and the chain never forks. Other hospitals do not wait.
-- **Append-only:** a database trigger refuses `UPDATE` and `DELETE` on the table. The application has no code that
+- **Append-only:** database triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` on the table (so even wiping a development database with `TRUNCATE ... CASCADE` is refused). The application has no code that
   changes or removes an entry.
 - **Verify:** `GET /admin/audit/verify` walks the whole chain and reports the first entry that was changed, is
   missing, or has a broken link. The "Audit log" page shows it with a button.
@@ -286,7 +286,7 @@ all of these hold, read from the database on every request:
   log covers patient-record requests only, not admin actions such as registering a patient or assigning staff.
   Removing the **newest** entries cannot be detected, because nothing later points back at them (keep copies of the
   latest entry number and hash somewhere else if that matters). Someone with both the database and the key can
-  rebuild the whole chain. A database superuser can drop the trigger.
+  rebuild the whole chain. The table's owner or a database superuser can drop the triggers; running the application under a database role that only has SELECT and INSERT on `AuditLog` would close that gap (not set up here). Ids in the log are kept in lower case so that the seal is the same however a caller writes an id.
 
 ## Known limitations
 
